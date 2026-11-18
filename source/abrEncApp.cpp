@@ -318,6 +318,22 @@ namespace X265_NS {
         /* get the encoder parameters post-initialization */
         m_cliopt.api->encoder_parameters(m_encoder, m_param);
 
+        /* after the encoder header, with the final keyint */
+        if (m_cliopt.timeInput)
+        {
+            m_cliopt.timeInput->logWarnings(m_param->keyframeMax);
+
+            if (strncmp(m_cliopt.timeInput->getName(), "timestamp", 9) == 0 &&
+                m_cliopt.timeInput->getVersion() == 2)
+            {
+                /* timestamp v2 files specify only the PTS of each frame, one per line.
+                 * with seeking, we have to discard seek lines prior to encoding. */
+                for (uint32_t i = 0; i < m_cliopt.seek; ++i)
+                    (void)m_cliopt.timeInput->getFrameTicksDuration(i);
+            }
+
+        }
+
         return 1;
     }
 
@@ -891,6 +907,18 @@ ret:
                         else /* copy the structure of the main view */
                             pic_orig[view].picStruct = pic_orig[0].picStruct;
                     }
+
+                    if (m_cliopt.timeInput && pic_in[view])
+                    {
+                        const uint32_t absolutePoc = pic_orig[0].poc + m_cliopt.seek;
+                        /* one duration per picture: read on the main view, shared by the others */
+                        if (view == 0)
+                            pic_orig[0].durationInTicks = m_cliopt.timeInput->getFrameTicksDuration(absolutePoc);
+                        else
+                            pic_orig[view].durationInTicks = pic_orig[0].durationInTicks;
+                        if (pic_orig[0].durationInTicks == UINT_MAX)
+                            goto fail;
+                    }
                 }
 
                 /* === FOVEATED ENCODING: inject per-frame quantOffsets ===
@@ -1384,6 +1412,7 @@ ret:
                     dest->userSEI = src->userSEI;
                     dest->rpu.payload = src->rpu.payload;
                     dest->picStruct = src->picStruct;
+                    dest->durationInTicks = src->durationInTicks;
                     dest->stride[0] = src->stride[0];
                     dest->stride[1] = src->stride[1];
                     dest->stride[2] = src->stride[2];
