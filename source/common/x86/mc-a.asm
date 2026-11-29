@@ -4441,7 +4441,7 @@ ADDAVG_W64_H1 64
 ; int pixel_avg_weight_w16( pixel *dst, intptr_t, pixel *src1, intptr_t, pixel *src2, intptr_t, int i_weight )
 ;-----------------------------------------------------------------------------
 %macro AVG_WEIGHT 1-2 0
-cglobal pixel_avg_weight_w%1
+cglobal_noendbr pixel_avg_weight_w%1
     BIWEIGHT_START
     AVG_START %2
 %if HIGH_BIT_DEPTH
@@ -4519,7 +4519,7 @@ AVG_WEIGHT 24, 7
 AVG_WEIGHT 48, 7
 
 INIT_YMM avx512
-cglobal pixel_avg_weight_w8
+cglobal_noendbr pixel_avg_weight_w8
     BIWEIGHT_START
     kxnorb         k1, k1, k1
     kaddb          k1, k1, k1
@@ -4551,7 +4551,7 @@ cglobal pixel_avg_weight_w8
     AVG_END 4
 
 INIT_YMM avx2
-cglobal pixel_avg_weight_w16
+cglobal_noendbr pixel_avg_weight_w16
     BIWEIGHT_START
     AVG_START 5
 .height_loop:
@@ -4570,7 +4570,7 @@ cglobal pixel_avg_weight_w16
     AVG_END
 
 INIT_ZMM avx512
- cglobal pixel_avg_weight_w16
+ cglobal_noendbr pixel_avg_weight_w16
     BIWEIGHT_START
     AVG_START 5
 .height_loop:
@@ -4598,7 +4598,7 @@ INIT_ZMM avx512
     AVG_END 4
 
 INIT_YMM avx2
-cglobal pixel_avg_weight_w32
+cglobal_noendbr pixel_avg_weight_w32
     BIWEIGHT_START
     AVG_START 5
 .height_loop:
@@ -4614,7 +4614,7 @@ cglobal pixel_avg_weight_w32
     AVG_END
 
 INIT_YMM avx2
-cglobal pixel_avg_weight_w64
+cglobal_noendbr pixel_avg_weight_w64
     BIWEIGHT_START
     AVG_START 5
 .height_loop:
@@ -5017,7 +5017,7 @@ cglobal pixel_avg_%1x%2
 ;-----------------------------------------------------------------------------
 
 %macro AVG_FUNC 3-4
-cglobal pixel_avg_w%1
+cglobal_noendbr pixel_avg_w%1
     AVG_START
 .height_loop:
 %assign x 0
@@ -5068,7 +5068,7 @@ cglobal pixel_avg_w%1
 %endmacro
 
 INIT_XMM sse2
-cglobal pixel_avg_w8_unaligned
+cglobal_noendbr pixel_avg_w8_unaligned
     AVG_START
 .height_loop:
 %if HIGH_BIT_DEPTH
@@ -5394,7 +5394,7 @@ cglobal pixel_avg_8x32
 %endrep
     ret
 
-cglobal pixel_avg_16x64_8bit
+cglobal_noendbr pixel_avg_16x64_8bit
 %rep 8
     movu        m0, [r2]
     movu        m2, [r2 + mmsize]
@@ -5570,7 +5570,7 @@ PIXEL_AVG_64xN_AVX512 64
 ;                     uint16_t *src2, int height );
 ;-----------------------------------------------------------------------------
 %macro AVG2_W_ONE 1
-cglobal pixel_avg2_w%1, 6,7,4
+cglobal_noendbr pixel_avg2_w%1, 6,7,4
     sub     r4, r2
     lea     r6, [r4+r3*2]
 .height_loop:
@@ -5595,7 +5595,7 @@ cglobal pixel_avg2_w%1, 6,7,4
 %endmacro
 
 %macro AVG2_W_TWO 3
-cglobal pixel_avg2_w%1, 6,7,8
+cglobal_noendbr pixel_avg2_w%1, 6,7,8
     sub     r4, r2
     lea     r6, [r4+r3*2]
 .height_loop:
@@ -6899,7 +6899,7 @@ cglobal pixel_avg_aligned_48x64, 6,9,4
 ;                     uint8_t *src2, int height );
 ;-----------------------------------------------------------------------------
 %macro AVG2_W8 2
-cglobal pixel_avg2_w%1_mmx2, 6,7
+cglobal_noendbr pixel_avg2_w%1_mmx2, 6,7
     sub    r4, r2
     lea    r6, [r4+r3]
 .height_loop:
@@ -6921,7 +6921,7 @@ AVG2_W8 4, movd
 AVG2_W8 8, movq
 
 %macro AVG2_W16 2
-cglobal pixel_avg2_w%1_mmx2, 6,7
+cglobal_noendbr pixel_avg2_w%1_mmx2, 6,7
     sub    r2, r4
     lea    r6, [r2+r3]
 .height_loop:
@@ -6976,7 +6976,7 @@ cglobal pixel_avg2_w20_mmx2, 6,7
     RET
 
 INIT_XMM
-cglobal pixel_avg2_w16_sse2, 6,7
+cglobal_noendbr pixel_avg2_w16_sse2, 6,7
     sub    r4, r2
     lea    r6, [r4+r3]
 .height_loop:
@@ -6994,7 +6994,7 @@ cglobal pixel_avg2_w16_sse2, 6,7
     jg .height_loop
     RET
 
-cglobal pixel_avg2_w20_sse2, 6,7
+cglobal_noendbr pixel_avg2_w20_sse2, 6,7
     sub    r2, r4
     lea    r6, [r2+r3]
 .height_loop:
@@ -7020,7 +7020,7 @@ cglobal pixel_avg2_w20_sse2, 6,7
 
 %if ARCH_X86_64
 INIT_YMM avx2
-cglobal pixel_avg2_w20, 6,7
+cglobal_noendbr pixel_avg2_w20, 6,7
     sub    r2, r4
     lea    r6, [r2+r3]
 .height_loop:

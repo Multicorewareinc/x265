@@ -2157,7 +2157,7 @@ cglobal idct8, 3, 6, 16, 0-5*mmsize
 ; void idct8(const int16_t* src, int16_t* dst, intptr_t dstStride)
 ;-------------------------------------------------------
 INIT_XMM ssse3
-cglobal patial_butterfly_inverse_internal_pass1
+cglobal_noendbr patial_butterfly_inverse_internal_pass1
     movh        m0, [r0]
     movhps      m0, [r0 + 2 * 16]
     movh        m1, [r0 + 4 * 16]
@@ -2272,7 +2272,7 @@ cglobal patial_butterfly_inverse_internal_pass1
 %endmacro
 
 INIT_XMM ssse3
-cglobal patial_butterfly_inverse_internal_pass2
+cglobal_noendbr patial_butterfly_inverse_internal_pass2
     mova        m0, [r5]
     PARTIAL_BUTTERFLY_PROCESS_ROW m0
     movu        [r1], m0
