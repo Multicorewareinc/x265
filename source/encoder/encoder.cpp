@@ -2089,7 +2089,9 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
 
             //TODO: Add subsampling here if required
             inFrame[0]->m_mcstffencPic->copyFromFrame(inFrame[0]->m_fencPic);
+            m_lookahead->m_inputLock.acquire();
             m_lookahead->m_origPicBuf->addPicture(inFrame[0]);
+            m_lookahead->m_inputLock.release();
         }
 
         m_lookahead->addPicture(*inFrame[0], sliceType);
@@ -2342,6 +2344,7 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
 
                 if (m_param->bEnableTemporalFilter)
                 {
+                    m_lookahead->m_inputLock.acquire();
                     Frame* curFrame = m_lookahead->m_origPicBuf->m_mcstfPicList.getPOCMCSTF(outFrame->m_poc);
                     X265_CHECK(curFrame, "Outframe not found in DPB's mcstfPicList");
                     curFrame->m_refPicCnt[0]--;
@@ -2349,6 +2352,7 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
                     curFrame = m_lookahead->m_origPicBuf->m_mcstfOrigPicList.getPOCMCSTF(outFrame->m_poc);
                     X265_CHECK(curFrame, "Outframe not found in OPB's mcstfOrigPicList");
                     curFrame->m_refPicCnt[1]--;
+                    m_lookahead->m_inputLock.release();
                 }
 
                 /* Allow this frame to be recycled if no frame encoders are using it for reference */
