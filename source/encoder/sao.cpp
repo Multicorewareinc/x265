@@ -572,10 +572,12 @@ void SAO::generateLumaOffsets(SaoCtuParam* ctuParam, int idxY, int idxX)
 
     int addr = idxY * m_numCuInWidth + idxX;
     pixel* rec = reconPic->getLumaAddr(addr);
+    const int numRows = X265_MIN(ctuHeight, (int)reconPic->m_picHeight - idxY * ctuHeight) +
+                        !m_frame->m_encData->getPicCTU(addr)->m_bLastRowInSlice;
 
     if (idxX == 0)
     {
-        for (int i = 0; i < ctuHeight + 1; i++)
+        for (int i = 0; i < numRows; i++)
         {
             m_tmpL1[0][i] = rec[0];
             rec += stride;
@@ -588,7 +590,7 @@ void SAO::generateLumaOffsets(SaoCtuParam* ctuParam, int idxY, int idxX)
     if (idxX != (m_numCuInWidth - 1))
     {
         rec = reconPic->getLumaAddr(addr);
-        for (int i = 0; i < ctuHeight + 1; i++)
+        for (int i = 0; i < numRows; i++)
         {
             m_tmpL2[0][i] = rec[ctuWidth - 1];
             rec += stride;
@@ -638,10 +640,12 @@ void SAO::generateChromaOffsets(SaoCtuParam* ctuParam[3], int idxY, int idxX)
     int addr = idxY * m_numCuInWidth + idxX;
     pixel* recCb = reconPic->getCbAddr(addr);
     pixel* recCr = reconPic->getCrAddr(addr);
+    const int numRows = X265_MIN(ctuHeight, ((int)reconPic->m_picHeight >> m_vChromaShift) - idxY * ctuHeight) +
+                        !m_frame->m_encData->getPicCTU(addr)->m_bLastRowInSlice;
 
     if (idxX == 0)
     {
-        for (int i = 0; i < ctuHeight + 1; i++)
+        for (int i = 0; i < numRows; i++)
         {
             m_tmpL1[1][i] = recCb[0];
             m_tmpL1[2][i] = recCr[0];
@@ -660,7 +664,7 @@ void SAO::generateChromaOffsets(SaoCtuParam* ctuParam[3], int idxY, int idxX)
     {
         recCb = reconPic->getCbAddr(addr);
         recCr = reconPic->getCrAddr(addr);
-        for (int i = 0; i < ctuHeight + 1; i++)
+        for (int i = 0; i < numRows; i++)
         {
             m_tmpL2[1][i] = recCb[ctuWidth - 1];
             m_tmpL2[2][i] = recCr[ctuWidth - 1];
