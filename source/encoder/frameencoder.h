@@ -223,7 +223,7 @@ public:
     uint32_t                 m_sliceGroupSize;
     uint32_t*                m_sliceBaseRow;    
     uint32_t*                m_sliceMaxBlockRow;
-    int64_t                  m_rowSliceTotalBits[2];
+    int64_t*                 m_rowSliceTotalBits;
     RateControlEntry         m_rce;
     SEIDecodedPictureHash    m_seiReconPictureDigest;
 
