@@ -1096,7 +1096,7 @@ void FrameEncoder::compressFrame(int layer)
                             refpic->m_reconRowFlag[rowIdx].waitForChange(0);
 
                         if ((bUseWeightP || bUseWeightB) && m_mref[l][ref].isWeighted)
-                            m_mref[l][ref].applyWeight(rowIdx, m_numRows, sliceEndRow, sliceId);
+                            m_mref[l][ref].applyWeight(rowIdx + 1, sliceStartRow, sliceEndRow + 1, sliceId);
                     }
                 }
 
@@ -1159,7 +1159,7 @@ void FrameEncoder::compressFrame(int layer)
                             refpic->m_reconRowFlag[rowIdx].waitForChange(0);
 
                         if ((bUseWeightP || bUseWeightB) && m_mref[l][ref].isWeighted)
-                            m_mref[list][ref].applyWeight(rowIdx, m_numRows, m_numRows, 0);
+                            m_mref[list][ref].applyWeight(rowIdx + 1, 0, m_numRows, 0);
                     }
                 }
 
