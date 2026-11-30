@@ -811,17 +811,23 @@ void Predict::fillReferenceSamples(const pixel* adiOrigin, intptr_t picStride, c
         // Fill left & below-left samples
         adiTemp += picStride;
         adi--;
-        // NOTE: over copy here, but reduce condition operators
-        for (int j = 0; j < leftUnits * unitHeight; j++)
+        for (int j = 0; j < leftUnits; j++)
         {
-            adi[-j] = adiTemp[j * picStride];
+            if (bNeighborFlags[leftUnits - 1 - j])
+            {
+                for (int i = 0; i < unitHeight; i++)
+                    adi[-(j * unitHeight + i)] = adiTemp[(j * unitHeight + i) * picStride];
+            }
         }
 
         // Fill above & above-right samples
         adiTemp = adiOrigin - picStride;
         adi = adiLineBuffer + (leftUnits * unitHeight) + unitWidth;
-        // NOTE: over copy here, but reduce condition operators
-        memcpy(adi, adiTemp, aboveUnits * unitWidth * sizeof(*adiTemp));
+        for (int j = 0; j < aboveUnits; j++)
+        {
+            if (bNeighborFlags[leftUnits + 1 + j])
+                memcpy(adi + j * unitWidth, adiTemp + j * unitWidth, unitWidth * sizeof(*adiTemp));
+        }
 
         // Pad reference samples when necessary
         int curr = 0;
