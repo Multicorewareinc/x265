@@ -2223,17 +2223,13 @@ void FrameEncoder::processRowEncoder(int intRow, ThreadLocalData& tld, int layer
 
         if (bLastRowInSlice)
         {
-            for (uint32_t i = endRowInSlicePlus1 - m_filterRowDelay; i < endRowInSlicePlus1; i++)
+            const uint32_t filterRowCount = X265_MIN(m_filterRowDelay, rowInSlice + 1);
+            for (uint32_t i = endRowInSlicePlus1 - filterRowCount; i < endRowInSlicePlus1; i++)
             {
                 enableRowFilter(m_row_to_idx[i]);
             }
-            tryWakeOne();
-        }
-
-        // handle specially case - single row slice
-        if  (bFirstRowInSlice & bLastRowInSlice)
-        {
-            enqueueRowFilter(m_row_to_idx[row]);
+            if (rowInSlice < m_filterRowDelay)
+                enqueueRowFilter(m_row_to_idx[m_sliceBaseRow[sliceId]]);
             tryWakeOne();
         }
     }
