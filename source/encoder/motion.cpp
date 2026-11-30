@@ -272,9 +272,9 @@ void MotionEstimate::setSourcePU(const Yuv& srcFencYuv, int _ctuAddr, int cuPart
     { \
         pixel *pix_base = fref + bmv.x + bmv.y * stride; \
         sad_x3(fenc, \
-               pix_base + (m0x) + (m0y) * stride, \
-               pix_base + (m1x) + (m1y) * stride, \
-               pix_base + (m2x) + (m2y) * stride, \
+               pix_base + (m0x) + x265_clip3(mvmin.y - bmv.y, mvmax.y - bmv.y, (int)(m0y)) * stride, \
+               pix_base + (m1x) + x265_clip3(mvmin.y - bmv.y, mvmax.y - bmv.y, (int)(m1y)) * stride, \
+               pix_base + (m2x) + x265_clip3(mvmin.y - bmv.y, mvmax.y - bmv.y, (int)(m2y)) * stride, \
                stride, costs); \
         (costs)[0] += mvcost((bmv + MV(m0x, m0y)) << 2); \
         (costs)[1] += mvcost((bmv + MV(m1x, m1y)) << 2); \
@@ -303,10 +303,10 @@ void MotionEstimate::setSourcePU(const Yuv& srcFencYuv, int _ctuAddr, int cuPart
     { \
         pixel *pix_base = fref + omv.x + omv.y * stride; \
         sad_x4(fenc, \
-               pix_base + (m0x) + (m0y) * stride, \
-               pix_base + (m1x) + (m1y) * stride, \
-               pix_base + (m2x) + (m2y) * stride, \
-               pix_base + (m3x) + (m3y) * stride, \
+               pix_base + (m0x) + x265_clip3(mvmin.y - omv.y, mvmax.y - omv.y, (int)(m0y)) * stride, \
+               pix_base + (m1x) + x265_clip3(mvmin.y - omv.y, mvmax.y - omv.y, (int)(m1y)) * stride, \
+               pix_base + (m2x) + x265_clip3(mvmin.y - omv.y, mvmax.y - omv.y, (int)(m2y)) * stride, \
+               pix_base + (m3x) + x265_clip3(mvmin.y - omv.y, mvmax.y - omv.y, (int)(m3y)) * stride, \
                stride, costs); \
         costs[0] += mvcost((omv + MV(m0x, m0y)) << 2); \
         costs[1] += mvcost((omv + MV(m1x, m1y)) << 2); \
@@ -341,10 +341,10 @@ void MotionEstimate::setSourcePU(const Yuv& srcFencYuv, int _ctuAddr, int cuPart
     { \
         pixel *pix_base = fref + bmv.x + bmv.y * stride; \
         sad_x4(fenc, \
-               pix_base + (m0x) + (m0y) * stride, \
-               pix_base + (m1x) + (m1y) * stride, \
-               pix_base + (m2x) + (m2y) * stride, \
-               pix_base + (m3x) + (m3y) * stride, \
+               pix_base + (m0x) + x265_clip3(mvmin.y - bmv.y, mvmax.y - bmv.y, (int)(m0y)) * stride, \
+               pix_base + (m1x) + x265_clip3(mvmin.y - bmv.y, mvmax.y - bmv.y, (int)(m1y)) * stride, \
+               pix_base + (m2x) + x265_clip3(mvmin.y - bmv.y, mvmax.y - bmv.y, (int)(m2y)) * stride, \
+               pix_base + (m3x) + x265_clip3(mvmin.y - bmv.y, mvmax.y - bmv.y, (int)(m3y)) * stride, \
                stride, costs); \
         (costs)[0] += mvcost((bmv + MV(m0x, m0y)) << 2); \
         (costs)[1] += mvcost((bmv + MV(m1x, m1y)) << 2); \
