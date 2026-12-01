@@ -1,4 +1,26 @@
+/*****************************************************************************
+ * Copyright (C) 2026 MulticoreWare, Inc
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02111, USA.
+ *
+ * This program is also available under a commercial proprietary license.
+ * For more information, contact us at license @ x265.com.
+ *****************************************************************************/
+
 #include "x265.h"
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -61,13 +83,43 @@ enum OutputMode
     OUTPUT_LATE
 };
 
+static bool isControlledOption(std::string name)
+{
+    if (!name.compare(0, 2, "--"))
+        name.erase(0, 2);
+    for (size_t i = 0; i < name.size(); i++)
+        if (name[i] == '_')
+            name[i] = '-';
+    if (!name.compare(0, 3, "no-"))
+        name.erase(0, 3);
+    else if (!name.compare(0, 2, "no"))
+        name.erase(0, 2);
+
+    return name == "sao" || name == "hash" || name == "psnr" || name == "ssim" || name == "input-res" ||
+           name == "input-csp" || name == "fps" || name == "total-frames" || name == "info" ||
+           name == "repeat-headers" || name == "log" || name == "log-level";
+}
+
 static bool encode(const TestConfig &config, OutputMode mode, int sao, int guard, EncodedOutput &result)
 {
     EncoderContext context;
     context.input = fopen(config.path, "rb");
     x265_param *param = context.param;
-    if (!context.input || !param || x265_param_default_preset(param, config.preset, NULL))
+    if (!context.input)
+    {
+        fprintf(stderr, "Cannot open input %s: %s\n", config.path, strerror(errno));
         return false;
+    }
+    if (!param)
+    {
+        fprintf(stderr, "Cannot allocate encoder parameters\n");
+        return false;
+    }
+    if (x265_param_default_preset(param, config.preset, NULL))
+    {
+        fprintf(stderr, "Invalid preset: %s\n", config.preset);
+        return false;
+    }
 
     param->bframes = 7;
     param->bFrameAdaptive = 0;
@@ -79,7 +131,10 @@ static bool encode(const TestConfig &config, OutputMode mode, int sao, int guard
     param->bEnableWavefront = config.wpp;
     param->scenecutThreshold = 0;
     if (x265_param_parse(param, "pools", "4"))
+    {
+        fprintf(stderr, "Cannot configure encoder pools\n");
         return false;
+    }
     for (int i = 0; i < config.optionCount; i++)
     {
         const char *option = config.options[i];
@@ -106,7 +161,10 @@ static bool encode(const TestConfig &config, OutputMode mode, int sao, int guard
     param->logLevel = X265_LOG_ERROR;
     context.encoder = x265_encoder_open(param);
     if (!context.encoder)
+    {
+        fprintf(stderr, "Cannot open encoder with the requested settings\n");
         return false;
+    }
 
     x265_picture input, output;
     x265_picture_init(param, &input);
@@ -123,8 +181,19 @@ static bool encode(const TestConfig &config, OutputMode mode, int sao, int guard
 
     for (int call = 0; call < config.frames * 2 + 128; call++)
     {
-        if (call < config.frames && fread(pixels.data(), 1, pixels.size(), context.input) != pixels.size())
-            return false;
+        if (call < config.frames)
+        {
+            size_t bytes = fread(pixels.data(), 1, pixels.size(), context.input);
+            if (bytes != pixels.size())
+            {
+                if (ferror(context.input))
+                    fprintf(stderr, "Cannot read input %s at frame %d: %s\n", config.path, call, strerror(errno));
+                else
+                    fprintf(stderr, "Input %s is too short at frame %d: read %zu of %zu bytes\n", config.path, call,
+                            bytes, pixels.size());
+                return false;
+            }
+        }
         input.pts = call;
         x265_picture_init(param, &output);
         bool wantOutput = mode == OUTPUT_ALWAYS || (mode == OUTPUT_ALTERNATE && call % 2) ||
@@ -135,17 +204,26 @@ static bool encode(const TestConfig &config, OutputMode mode, int sao, int guard
         int encoded = x265_encoder_encode(context.encoder, &nals, &count, call < config.frames ? &input : NULL,
                                           wantOutput ? &output : NULL);
         if (encoded < 0)
+        {
+            fprintf(stderr, "Encoder failed at call %d\n", call);
             return false;
+        }
         for (uint32_t i = 0; i < count; i++)
             result.stream.insert(result.stream.end(), nals[i].payload, nals[i].payload + nals[i].sizeBytes);
         outputCount += encoded;
         if (encoded && wantOutput)
         {
             if (output.poc < 0 || output.poc >= config.frames || output.pts != output.poc)
+            {
+                fprintf(stderr, "Invalid reconstructed picture POC or PTS at call %d: POC=%d\n", call, output.poc);
                 return false;
+            }
             ReconPicture &picture = result.pictures[output.poc];
             if (!picture.pixels.empty())
+            {
+                fprintf(stderr, "Duplicate reconstructed picture: POC=%d\n", output.poc);
                 return false;
+            }
             picture.type = output.sliceType;
             picture.bitDepth = output.bitDepth;
             picture.colorSpace = output.colorSpace;
@@ -154,7 +232,10 @@ static bool encode(const TestConfig &config, OutputMode mode, int sao, int guard
             for (int plane = 0; plane < 3; plane++)
             {
                 if (!output.planes[plane] || output.stride[plane] <= 0)
+                {
+                    fprintf(stderr, "Invalid reconstructed plane: POC=%d plane=%d\n", output.poc, plane);
                     return false;
+                }
                 int width = plane ? config.width / 2 : config.width;
                 int height = plane ? config.height / 2 : config.height;
                 int rowBytes = width * (output.bitDepth > 8 ? 2 : 1);
@@ -169,7 +250,13 @@ static bool encode(const TestConfig &config, OutputMode mode, int sao, int guard
             break;
         }
     }
-    return flushed && outputCount == config.frames;
+    if (!flushed || outputCount != config.frames)
+    {
+        fprintf(stderr, "Incomplete encoder output: received %d of %d frames, flushed=%d\n", outputCount, config.frames,
+                flushed);
+        return false;
+    }
+    return true;
 }
 
 static bool compare(const EncodedOutput &expected, const EncodedOutput &actual, OutputMode mode, int &nonReferenceB)
@@ -203,7 +290,9 @@ int main(int argc, char **argv)
     if (argc < 6)
     {
         fprintf(stderr, "Usage: ReconOutputTest input.yuv width height fps frames [threads slices wpp] "
-                        "[preset=name] [name=value ...]\n");
+                        "[preset=name] [name=value ...]\n"
+                        "Input is 8-bit I420; positional arguments set its dimensions, fps and frame count.\n"
+                        "The test controls SAO, hash, PSNR, SSIM, info, repeat-headers and log-level.\n");
         return 2;
     }
     TestConfig config = {argv[1], atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), 1, 1, 1, "fast", 0, NULL};
@@ -217,13 +306,24 @@ int main(int argc, char **argv)
     {
         const char *value = strchr(argv[option], '=');
         if (!value || value == argv[option] || !value[1])
+        {
+            fprintf(stderr, "Invalid test option (expected name=value): %s\n", argv[option]);
             return 2;
+        }
+        if (isControlledOption(std::string(argv[option], value - argv[option])))
+        {
+            fprintf(stderr, "Option is controlled by the test or positional arguments: %s\n", argv[option]);
+            return 2;
+        }
         if (!strncmp(argv[option], "preset=", 7))
             config.preset = value + 1;
     }
     if (config.width <= 0 || config.height <= 0 || config.width % 2 || config.height % 2 || config.fps <= 0 ||
         config.frames < 1 || config.threads < 1 || config.slices < 1 || config.wpp < 0 || config.wpp > 1)
+    {
+        fprintf(stderr, "Invalid dimensions, fps, frame count, threads, slices or WPP setting\n");
         return 2;
+    }
 
     int comparisons = 0;
     int nonReferenceB = 0;
@@ -233,19 +333,30 @@ int main(int argc, char **argv)
         {
             EncodedOutput expected;
             passed = encode(config, OUTPUT_ALWAYS, sao, guard, expected);
+            if (!passed)
+                fprintf(stderr, "Baseline encoding failed: SAO=%d guard=%d\n", sao, guard);
             for (int mode = OUTPUT_NEVER; mode <= OUTPUT_LATE && passed; mode++)
             {
                 EncodedOutput actual;
-                passed = encode(config, (OutputMode)mode, sao, guard, actual) &&
-                         compare(expected, actual, (OutputMode)mode, nonReferenceB);
+                passed = encode(config, (OutputMode)mode, sao, guard, actual);
                 if (!passed)
+                    fprintf(stderr, "Encoding failed: SAO=%d guard=%d output-mode=%d\n", sao, guard, mode);
+                else if (!compare(expected, actual, (OutputMode)mode, nonReferenceB))
+                {
                     fprintf(stderr, "Output differs: SAO=%d guard=%d output-mode=%d\n", sao, guard, mode);
+                    passed = false;
+                }
                 comparisons++;
             }
         }
     x265_cleanup();
     if (!passed)
         return 1;
+    if (!nonReferenceB)
+    {
+        fprintf(stderr, "No non-reference B reconstructions were compared; deferred reconstruction was not tested.\n");
+        return 1;
+    }
     printf("Bitstreams, reconstructed pixels and metadata match in %d output comparisons.\n", comparisons);
     printf("Compared %d non-reference B reconstructions.\n", nonReferenceB);
     return 0;
