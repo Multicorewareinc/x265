@@ -40,7 +40,7 @@ struct BPyramidNode
 /* Enough nodes for any mini-GOP of the lookahead */
 #define X265_BPYRAMID_MAX_NODES (X265_LOOKAHEAD_MAX + 1)
 
-static constexpr int bPyramidPlanRange(int p0, int p1, int layer, BPyramidNode *plan, int count)
+constexpr int bPyramidPlanRange(int p0, int p1, int layer, BPyramidNode *plan, int count)
 {
     X265_CHECK(count >= 0 && count < X265_BPYRAMID_MAX_NODES, "bpyramid plan overflow\n");
     if (count < 0 || count >= X265_BPYRAMID_MAX_NODES)
@@ -67,7 +67,7 @@ struct BPyramidPlanTable
     BPyramidNode nodes[X265_BFRAME_MAX + 1][X265_BFRAME_MAX];
 };
 
-static constexpr BPyramidPlanTable makeBPyramidPlans()
+constexpr BPyramidPlanTable makeBPyramidPlans()
 {
     BPyramidPlanTable table = {};
     for (int numB = 1; numB <= X265_BFRAME_MAX; numB++)
