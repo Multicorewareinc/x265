@@ -1159,7 +1159,17 @@ if(ENABLE_MULTILIB)
             VERBATIM)
         add_custom_target(x265-multilib-merged ALL DEPENDS "${_multilib_final_archive}")
     else()
+        # Ninja Multi-Config needs a concrete rule for the archive named by the
+        # imported target's per-config location. Generator expressions are not
+        # allowed in BYPRODUCTS on the project's minimum CMake version, so list
+        # every configuration explicitly.
+        set(_multilib_merged_byproducts "")
+        foreach(_multilib_config IN LISTS CMAKE_CONFIGURATION_TYPES)
+            list(APPEND _multilib_merged_byproducts
+                "${CMAKE_CURRENT_BINARY_DIR}/${_multilib_config}/${_multilib_archive_name}")
+        endforeach()
         add_custom_target(x265-multilib-merged ALL
+            BYPRODUCTS ${_multilib_merged_byproducts}
             COMMAND "${CMAKE_COMMAND}"
                 "-DSKIP_UP_TO_DATE=ON"
                 "-DSTAMP=${_multilib_merge_stamp}"

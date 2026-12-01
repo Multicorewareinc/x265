@@ -227,7 +227,6 @@ else()
 endif()
 set(_multilib_build_prefix "${CMAKE_CURRENT_BINARY_DIR}/")
 set(_multilib_nested_prefix "${_multilib_root}/")
-set(_multilib_cmake_files_prefix "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/")
 set(_multilib_testing_prefix "${CMAKE_CURRENT_BINARY_DIR}/Testing/")
 set(_multilib_generated_depends
     "${CMAKE_CURRENT_BINARY_DIR}/cmake_install.cmake"
@@ -237,9 +236,15 @@ set(_multilib_sources "")
 foreach(_dep IN LISTS _multilib_depends)
     string(FIND "${_dep}" "${_multilib_build_prefix}" _multilib_dep_pos)
     string(FIND "${_dep}" "${_multilib_nested_prefix}" _multilib_nested_pos)
-    string(FIND "${_dep}" "${_multilib_cmake_files_prefix}" _multilib_cmake_files_pos)
     string(FIND "${_dep}" "${_multilib_testing_prefix}" _multilib_testing_pos)
     if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_CURRENT_BINARY_DIR)
+        # Every add_subdirectory() call creates a CMakeFiles directory beside
+        # that source subdirectory. Its generated files (for example
+        # common/CMakeFiles/common.dir/cmake_clean.cmake) are refreshed on every
+        # configure, so exclude them at any depth rather than only at the root.
+        if(_dep MATCHES "(^|/)CMakeFiles/")
+            continue()
+        endif()
         get_filename_component(_dep_name "${_dep}" NAME)
         # add_subdirectory() writes cmake_install.cmake beside each source
         # directory in an in-source build, and CTest can add test files there
@@ -261,7 +266,6 @@ foreach(_dep IN LISTS _multilib_depends)
             continue()
         endif()
         if(NOT _multilib_nested_pos EQUAL 0 AND
-           NOT _multilib_cmake_files_pos EQUAL 0 AND
            NOT _multilib_testing_pos EQUAL 0)
             list(APPEND _multilib_sources "${_dep}")
         endif()
