@@ -446,117 +446,7 @@ function PFX(dequant_normal_sve2)
 
 endfunc
 
-// void ssim_4x4x2_core(const pixel* pix1, intptr_t stride1, const pixel* pix2, intptr_t stride2, int sums[2][4])
-function PFX(dequant_scaling_sve2)
-    add             x5, x5, #4
-    lsr             x3, x3, #4
-    cmp             x5, x4
-    ble             .dequant_scaling_sve2_ls
-
-    mov             x12, #1
-    sub             x6, x5, x4
-    sub             x7, x6, #1
-    lsl             x7, x12, x7
-    dup             v4.4s, w7
-    sub             x8, x4, x5
-    dup             v5.4s, w8
-
-.dequant_scaling_sve2_rs_loop:
-    ld1             {v16.8h, v17.8h}, [x0], #32
-    ld1             {v0.4s, v1.4s, v2.4s, v3.4s}, [x1], #64
-    sub             x3, x3, #1
-
-    sxtl            v18.4s, v16.4h
-    sxtl2           v19.4s, v16.8h
-    sxtl            v20.4s, v17.4h
-    sxtl2           v21.4s, v17.8h
-
-    mul             v18.4s, v18.4s, v0.4s
-    mul             v19.4s, v19.4s, v1.4s
-    mul             v20.4s, v20.4s, v2.4s
-    mul             v21.4s, v21.4s, v3.4s
-
-    add             v18.4s, v18.4s, v4.4s
-    add             v19.4s, v19.4s, v4.4s
-    add             v20.4s, v20.4s, v4.4s
-    add             v21.4s, v21.4s, v4.4s
-
-    sshl            v18.4s, v18.4s, v5.4s
-    sshl            v19.4s, v19.4s, v5.4s
-    sshl            v20.4s, v20.4s, v5.4s
-    sshl            v21.4s, v21.4s, v5.4s
-
-    sqxtn           v16.4h, v18.4s
-    sqxtn2          v16.8h, v19.4s
-    sqxtn           v17.4h, v20.4s
-    sqxtn2          v17.8h, v21.4s
-
-    st1             {v16.8h, v17.8h}, [x2], #32
-    cbnz            x3, .dequant_scaling_sve2_rs_loop
-    ret
-
-.dequant_scaling_sve2_ls:
-    sub             x6, x4, x5
-    cbz             x6, .dequant_scaling_sve2_ls0
-    dup             v4.8h, w6
-
-.dequant_scaling_sve2_ls_loop:
-    ld1             {v16.8h, v17.8h}, [x0], #32
-    ld1             {v0.4s, v1.4s, v2.4s, v3.4s}, [x1], #64
-    sub             x3, x3, #1
-
-    sxtl            v18.4s, v16.4h
-    sxtl2           v19.4s, v16.8h
-    sxtl            v20.4s, v17.4h
-    sxtl2           v21.4s, v17.8h
-
-    mul             v18.4s, v18.4s, v0.4s
-    mul             v19.4s, v19.4s, v1.4s
-    mul             v20.4s, v20.4s, v2.4s
-    mul             v21.4s, v21.4s, v3.4s
-
-    sqxtn           v16.4h, v18.4s
-    sqxtn2          v16.8h, v19.4s
-    sqxtn           v17.4h, v20.4s
-    sqxtn2          v17.8h, v21.4s
-
-    sqshl           v16.8h, v16.8h, v4.8h
-    sqshl           v17.8h, v17.8h, v4.8h
-
-    st1             {v16.8h, v17.8h}, [x2], #32
-    cbnz            x3, .dequant_scaling_sve2_ls_loop
-    ret
-
-.dequant_scaling_sve2_ls0:
-.dequant_scaling_sve2_ls0_loop:
-    ld1             {v16.8h, v17.8h}, [x0], #32
-    ld1             {v0.4s, v1.4s, v2.4s, v3.4s}, [x1], #64
-    sub             x3, x3, #1
-
-    sxtl            v18.4s, v16.4h
-    sxtl2           v19.4s, v16.8h
-    sxtl            v20.4s, v17.4h
-    sxtl2           v21.4s, v17.8h
-
-    mul             v18.4s, v18.4s, v0.4s
-    mul             v19.4s, v19.4s, v1.4s
-    mul             v20.4s, v20.4s, v2.4s
-    mul             v21.4s, v21.4s, v3.4s
-
-    sqxtn           v16.4h, v18.4s
-    sqxtn2          v16.8h, v19.4s
-    sqxtn           v17.4h, v20.4s
-    sqxtn2          v17.8h, v21.4s
-
-    st1             {v16.8h, v17.8h}, [x2], #32
-    cbnz            x3, .dequant_scaling_sve2_ls0_loop
-    ret
-endfunc
-
 function PFX(quant_sve2)
-    rdvl            x9, #1
-    cmp             x9, #16
-    b.ne            .quant_sve2_compatible
     cmp             w4, #16
     b.ge            .quant_sve2_fast
 .quant_sve2_compatible:
@@ -600,7 +490,6 @@ function PFX(quant_sve2)
     ret
 
 .quant_sve2_fast:
-    cmp             x9, #16
     mov             w9, #1
     lsl             w9, w9, w4
     mov             z0.s, w9
@@ -609,13 +498,9 @@ function PFX(quant_sve2)
     add             w11, w10, #8
     dup             v2.4s, w11
     mov             z3.s, w5
-    mov             z30.s, w4
-    sub             w12, w4, #8
-    mov             z29.s, w12
     movi            v31.2d, #0
 
     mov             x10, #0
-    bgt             2f
 
     stp             d10, d11, [sp, #-32]!
     stp             d12, d13, [sp, #16]
@@ -756,61 +641,9 @@ function PFX(quant_sve2)
     ldp             d12, d13, [sp, #16]
     ldp             d10, d11, [sp], #32
     ret
-
-2:
-    push_vec_regs
-    mov             z4.d, z30.d
-    mov             z5.d, z29.d
-    ptrue           p0.h, vl16
-    ptrue           p1.s, vl8
-    lsr             w7, w6, #4
-.Loop_quant_sve2_wide:
-    ld1h            {z18.h}, p0/z, [x0]
-    add             x0, x0, #32
-    cmplt           p2.h, p0/z, z18.h, #0
-    abs             z19.h, p0/m, z18.h
-    sunpklo         z6.s, z19.h
-    sunpkhi         z7.s, z19.h
-    ld1w            {z20.s}, p1/z, [x1]
-    add             x1, x1, #32
-    ld1w            {z21.s}, p1/z, [x1]
-    add             x1, x1, #32
-    mul             z6.s, p1/m, z6.s, z20.s
-    mul             z7.s, p1/m, z7.s, z21.s
-    mov             z24.d, z6.d
-    mov             z25.d, z7.d
-    add             z24.s, z24.s, z3.s
-    add             z25.s, z25.s, z3.s
-    asr             z24.s, p1/m, z24.s, z4.s
-    asr             z25.s, p1/m, z25.s, z4.s
-    mov             z16.d, z6.d
-    mov             z17.d, z7.d
-    mls             z16.s, p1/m, z24.s, z0.s
-    mls             z17.s, p1/m, z25.s, z0.s
-    asr             z16.s, p1/m, z16.s, z5.s
-    asr             z17.s, p1/m, z17.s, z5.s
-    st1w            {z16.s}, p1, [x2]
-    add             x2, x2, #32
-    st1w            {z17.s}, p1, [x2]
-    add             x2, x2, #32
-    uzp1            z28.h, z24.h, z25.h
-    cmpne           p3.h, p0/z, z28.h, #0
-    incp            x10, p3.h
-    neg             z29.h, p0/m, z28.h
-    sel             z28.h, p2, z29.h, z28.h
-    st1h            {z28.h}, p0, [x3]
-    add             x3, x3, #32
-    subs            w7, w7, #1
-    b.ne            .Loop_quant_sve2_wide
-    mov             w0, w10
-    pop_vec_regs
-    ret
 endfunc
 
 function PFX(nquant_sve2)
-    rdvl            x9, #1
-    cmp             x9, #16
-    b.ne            .nquant_sve2_compatible
     cmp             w3, #16
     b.ge            .nquant_sve2_fast
 .nquant_sve2_compatible:
@@ -850,12 +683,9 @@ function PFX(nquant_sve2)
     neg             w12, w3
     mov             z0.s, w12
     mov             z1.s, w4
-    mov             z4.s, w3
     movi            v5.2d, #0
 
     mov             x10, #0
-    cmp             x9, #16
-    bgt             2f
 
     stp             d10, d11, [sp, #-48]!
     stp             d12, d13, [sp, #16]
@@ -982,41 +812,6 @@ function PFX(nquant_sve2)
     ldp             d14, d15, [sp, #32]
     ldp             d12, d13, [sp, #16]
     ldp             d10, d11, [sp], #48
-    ret
-
-2:
-    ptrue           p0.h, vl16
-    ptrue           p1.s, vl8
-    lsr             w6, w5, #4
-.Loop_nquant_sve2_wide:
-    ld1h            {z16.h}, p0/z, [x0]
-    add             x0, x0, #32
-    cmplt           p2.h, p0/z, z16.h, #0
-    abs             z17.h, p0/m, z16.h
-    sunpklo         z22.s, z17.h
-    sunpkhi         z23.s, z17.h
-    ld1w            {z18.s}, p1/z, [x1]
-    add             x1, x1, #32
-    ld1w            {z19.s}, p1/z, [x1]
-    add             x1, x1, #32
-    mul             z22.s, p1/m, z22.s, z18.s
-    mul             z23.s, p1/m, z23.s, z19.s
-    add             z22.s, z22.s, z1.s
-    add             z23.s, z23.s, z1.s
-    asr             z22.s, p1/m, z22.s, z4.s
-    asr             z23.s, p1/m, z23.s, z4.s
-    uzp1            z26.h, z22.h, z23.h
-    cmpne           p3.h, p0/z, z26.h, #0
-    cntp            x11, p0, p3.h
-    add             x10, x10, x11
-    neg             z27.h, p0/m, z26.h
-    sel             z26.h, p2, z27.h, z26.h
-    abs             z26.h, p0/m, z26.h
-    st1h            {z26.h}, p0, [x2]
-    add             x2, x2, #32
-    subs            w6, w6, #1
-    b.ne            .Loop_nquant_sve2_wide
-    mov             w0, w10
     ret
 endfunc
 
