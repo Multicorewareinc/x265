@@ -1,5 +1,6 @@
 /*****************************************************************************
  * Copyright (C) 2026 MulticoreWare, Inc
+ * Authors: Xiujun Wang <xiujunwang.dev@gmail.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -83,6 +84,14 @@ enum OutputMode
     OUTPUT_LATE
 };
 
+enum TestResult
+{
+    TEST_PASSED = 0,
+    TEST_FAILED = 1,
+    TEST_SKIPPED = 77,
+    TEST_ERROR = 2
+};
+
 static bool isControlledOption(std::string name)
 {
     if (!name.compare(0, 2, "--"))
@@ -100,7 +109,8 @@ static bool isControlledOption(std::string name)
            name == "repeat-headers" || name == "log" || name == "log-level";
 }
 
-static bool encode(const TestConfig &config, OutputMode mode, int sao, int guard, EncodedOutput &result)
+static bool encode(const TestConfig &config, OutputMode mode, int sao, int guard, EncodedOutput &result,
+                   bool &setupError)
 {
     EncoderContext context;
     context.input = fopen(config.path, "rb");
@@ -108,16 +118,19 @@ static bool encode(const TestConfig &config, OutputMode mode, int sao, int guard
     if (!context.input)
     {
         fprintf(stderr, "Cannot open input %s: %s\n", config.path, strerror(errno));
+        setupError = true;
         return false;
     }
     if (!param)
     {
         fprintf(stderr, "Cannot allocate encoder parameters\n");
+        setupError = true;
         return false;
     }
     if (x265_param_default_preset(param, config.preset, NULL))
     {
         fprintf(stderr, "Invalid preset: %s\n", config.preset);
+        setupError = true;
         return false;
     }
 
@@ -133,6 +146,7 @@ static bool encode(const TestConfig &config, OutputMode mode, int sao, int guard
     if (x265_param_parse(param, "pools", "4"))
     {
         fprintf(stderr, "Cannot configure encoder pools\n");
+        setupError = true;
         return false;
     }
     for (int i = 0; i < config.optionCount; i++)
@@ -143,6 +157,7 @@ static bool encode(const TestConfig &config, OutputMode mode, int sao, int guard
         if (name != "preset" && x265_param_parse(param, name.c_str(), value + 1))
         {
             fprintf(stderr, "Invalid encoder option: %s\n", option);
+            setupError = true;
             return false;
         }
     }
@@ -163,6 +178,7 @@ static bool encode(const TestConfig &config, OutputMode mode, int sao, int guard
     if (!context.encoder)
     {
         fprintf(stderr, "Cannot open encoder with the requested settings\n");
+        setupError = true;
         return false;
     }
 
@@ -191,6 +207,7 @@ static bool encode(const TestConfig &config, OutputMode mode, int sao, int guard
                 else
                     fprintf(stderr, "Input %s is too short at frame %d: read %zu of %zu bytes\n", config.path, call,
                             bytes, pixels.size());
+                setupError = true;
                 return false;
             }
         }
@@ -302,6 +319,7 @@ int main(int argc, char **argv)
         *threadOptions[i] = atoi(argv[option]);
     config.optionCount = argc - option;
     config.options = argv + option;
+    bool skip = false;
     for (; option < argc; option++)
     {
         const char *value = strchr(argv[option], '=');
@@ -317,6 +335,8 @@ int main(int argc, char **argv)
         }
         if (!strncmp(argv[option], "preset=", 7))
             config.preset = value + 1;
+        if (!strncmp(argv[option], "bframes=", 8) && !strcmp(value + 1, "0"))
+            skip = true;
     }
     if (config.width <= 0 || config.height <= 0 || config.width % 2 || config.height % 2 || config.fps <= 0 ||
         config.frames < 1 || config.threads < 1 || config.slices < 1 || config.wpp < 0 || config.wpp > 1)
@@ -324,21 +344,27 @@ int main(int argc, char **argv)
         fprintf(stderr, "Invalid dimensions, fps, frame count, threads, slices or WPP setting\n");
         return 2;
     }
+    if (skip)
+    {
+        fprintf(stderr, "Skipped: bframes=0 does not exercise deferred B reconstruction.\n");
+        return TEST_SKIPPED;
+    }
 
     int comparisons = 0;
     int nonReferenceB = 0;
     bool passed = true;
+    bool setupError = false;
     for (int sao = 0; sao <= 1 && passed; sao++)
         for (int guard = 0; guard <= 4 && passed; guard++)
         {
             EncodedOutput expected;
-            passed = encode(config, OUTPUT_ALWAYS, sao, guard, expected);
+            passed = encode(config, OUTPUT_ALWAYS, sao, guard, expected, setupError);
             if (!passed)
                 fprintf(stderr, "Baseline encoding failed: SAO=%d guard=%d\n", sao, guard);
             for (int mode = OUTPUT_NEVER; mode <= OUTPUT_LATE && passed; mode++)
             {
                 EncodedOutput actual;
-                passed = encode(config, (OutputMode)mode, sao, guard, actual);
+                passed = encode(config, (OutputMode)mode, sao, guard, actual, setupError);
                 if (!passed)
                     fprintf(stderr, "Encoding failed: SAO=%d guard=%d output-mode=%d\n", sao, guard, mode);
                 else if (!compare(expected, actual, (OutputMode)mode, nonReferenceB))
@@ -351,13 +377,13 @@ int main(int argc, char **argv)
         }
     x265_cleanup();
     if (!passed)
-        return 1;
+        return setupError ? TEST_ERROR : TEST_FAILED;
     if (!nonReferenceB)
     {
         fprintf(stderr, "No non-reference B reconstructions were compared; deferred reconstruction was not tested.\n");
-        return 1;
+        return TEST_FAILED;
     }
     printf("Bitstreams, reconstructed pixels and metadata match in %d output comparisons.\n", comparisons);
     printf("Compared %d non-reference B reconstructions.\n", nonReferenceB);
-    return 0;
+    return TEST_PASSED;
 }
