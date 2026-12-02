@@ -323,60 +323,92 @@ endfunc
 /***** dequant_scaling*****/
 // void dequant_scaling_c(const int16_t* quantCoef, const int32_t* deQuantCoef, int16_t* coef, int num, int per, int shift)
 function PFX(dequant_scaling_neon)
-    add             x5, x5, #4              // shift + 4
-    lsr             x3, x3, #3              // num / 8
+    add             x5, x5, #4
+    lsr             x3, x3, #4
     cmp             x5, x4
-    blt             .dequant_skip
+    ble             .dequant_scaling_neon_ls
 
     mov             x12, #1
-    sub             x6, x5, x4          // shift - per
-    sub             x6, x6, #1          // shift - per - 1
-    lsl             x6, x12, x6         // 1 << shift - per - 1 (add)
-    dup             v0.4s, w6
-    sub             x7, x4, x5          // per - shift
-    dup             v3.4s, w7
+    sub             x6, x5, x4
+    sub             x7, x6, #1
+    lsl             x7, x12, x7
+    dup             v4.4s, w7
+    sub             x8, x4, x5
+    dup             v5.4s, w8
 
-.dequant_loop1:
-    ld1             {v19.8h}, [x0], #16 // quantCoef
-    ld1             {v2.4s}, [x1], #16  // deQuantCoef
-    ld1             {v20.4s}, [x1], #16
+.dequant_scaling_neon_rs_loop:
+    ld1             {v16.8h, v17.8h}, [x0], #32
+    ld1             {v0.4s, v1.4s, v2.4s, v3.4s}, [x1], #64
     sub             x3, x3, #1
-    sxtl            v1.4s, v19.4h
-    sxtl2           v19.4s, v19.8h
-
-    mul             v1.4s, v1.4s, v2.4s // quantCoef * deQuantCoef
-    mul             v19.4s, v19.4s, v20.4s
-    add             v1.4s, v1.4s, v0.4s // quantCoef * deQuantCoef + add
-    add             v19.4s, v19.4s, v0.4s
-
-    sshl            v1.4s, v1.4s, v3.4s
-    sshl            v19.4s, v19.4s, v3.4s
-    sqxtn           v16.4h, v1.4s       // x265_clip3
+    sxtl            v18.4s, v16.4h
+    sxtl2           v19.4s, v16.8h
+    sxtl            v20.4s, v17.4h
+    sxtl2           v21.4s, v17.8h
+    mul             v18.4s, v18.4s, v0.4s
+    mul             v19.4s, v19.4s, v1.4s
+    mul             v20.4s, v20.4s, v2.4s
+    mul             v21.4s, v21.4s, v3.4s
+    add             v18.4s, v18.4s, v4.4s
+    add             v19.4s, v19.4s, v4.4s
+    add             v20.4s, v20.4s, v4.4s
+    add             v21.4s, v21.4s, v4.4s
+    sshl            v18.4s, v18.4s, v5.4s
+    sshl            v19.4s, v19.4s, v5.4s
+    sshl            v20.4s, v20.4s, v5.4s
+    sshl            v21.4s, v21.4s, v5.4s
+    sqxtn           v16.4h, v18.4s
     sqxtn2          v16.8h, v19.4s
-    st1             {v16.8h}, [x2], #16
-    cbnz            x3, .dequant_loop1
+    sqxtn           v17.4h, v20.4s
+    sqxtn2          v17.8h, v21.4s
+    st1             {v16.8h, v17.8h}, [x2], #32
+    cbnz            x3, .dequant_scaling_neon_rs_loop
     ret
 
-.dequant_skip:
-    sub             x6, x4, x5          // per - shift
-    dup             v0.8h, w6
+.dequant_scaling_neon_ls:
+    sub             x6, x4, x5
+    cbz             x6, .dequant_scaling_neon_ls0_loop
+    dup             v4.8h, w6
 
-.dequant_loop2:
-    ld1             {v19.8h}, [x0], #16 // quantCoef
-    ld1             {v2.4s}, [x1], #16  // deQuantCoef
-    ld1             {v20.4s}, [x1], #16
+.dequant_scaling_neon_ls_loop:
+    ld1             {v16.8h, v17.8h}, [x0], #32
+    ld1             {v0.4s, v1.4s, v2.4s, v3.4s}, [x1], #64
     sub             x3, x3, #1
-    sxtl            v1.4s, v19.4h
-    sxtl2           v19.4s, v19.8h
-
-    mul             v1.4s, v1.4s, v2.4s // quantCoef * deQuantCoef
-    mul             v19.4s, v19.4s, v20.4s
-    sqxtn           v16.4h, v1.4s       // x265_clip3
+    sxtl            v18.4s, v16.4h
+    sxtl2           v19.4s, v16.8h
+    sxtl            v20.4s, v17.4h
+    sxtl2           v21.4s, v17.8h
+    mul             v18.4s, v18.4s, v0.4s
+    mul             v19.4s, v19.4s, v1.4s
+    mul             v20.4s, v20.4s, v2.4s
+    mul             v21.4s, v21.4s, v3.4s
+    sqxtn           v16.4h, v18.4s
     sqxtn2          v16.8h, v19.4s
+    sqxtn           v17.4h, v20.4s
+    sqxtn2          v17.8h, v21.4s
+    sqshl           v16.8h, v16.8h, v4.8h
+    sqshl           v17.8h, v17.8h, v4.8h
+    st1             {v16.8h, v17.8h}, [x2], #32
+    cbnz            x3, .dequant_scaling_neon_ls_loop
+    ret
 
-    sqshl           v16.8h, v16.8h, v0.8h // coefQ << per - shift
-    st1             {v16.8h}, [x2], #16
-    cbnz            x3, .dequant_loop2
+.dequant_scaling_neon_ls0_loop:
+    ld1             {v16.8h, v17.8h}, [x0], #32
+    ld1             {v0.4s, v1.4s, v2.4s, v3.4s}, [x1], #64
+    sub             x3, x3, #1
+    sxtl            v18.4s, v16.4h
+    sxtl2           v19.4s, v16.8h
+    sxtl            v20.4s, v17.4h
+    sxtl2           v21.4s, v17.8h
+    mul             v18.4s, v18.4s, v0.4s
+    mul             v19.4s, v19.4s, v1.4s
+    mul             v20.4s, v20.4s, v2.4s
+    mul             v21.4s, v21.4s, v3.4s
+    sqxtn           v16.4h, v18.4s
+    sqxtn2          v16.8h, v19.4s
+    sqxtn           v17.4h, v20.4s
+    sqxtn2          v17.8h, v21.4s
+    st1             {v16.8h, v17.8h}, [x2], #32
+    cbnz            x3, .dequant_scaling_neon_ls0_loop
     ret
 endfunc
 
