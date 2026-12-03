@@ -1145,13 +1145,13 @@ SAD_X_48x64 4
     vld1.8          {d2}, [r2], r4
     vld1.8          {d3}, [r3], r4
 .if \x == 4
-    vld1.8          {d8}, [lr], r4
+    vld1.8          {d4}, [lr], r4
 .endif
     vabal.u8        q8, d0, d1
     vabal.u8        q10, d0, d2
     vabal.u8        q12, d0, d3
 .if \x == 4
-    vabal.u8        q14, d0, d8
+    vabal.u8        q14, d0, d4
 .endif
 .endm
 
