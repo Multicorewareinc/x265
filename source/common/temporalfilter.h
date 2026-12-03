@@ -146,7 +146,7 @@ namespace X265_NS {
             const MV* previous = 0, uint32_t prevmvStride = 0, int factor = 1);
 
         void motionEstimationLumaDoubleRes(MV* mvs, uint32_t mvStride, PicYuv* orig, PicYuv* buffer,
-            const MV* previous, uint32_t prevMvStride, int factor, int* minError, int row, const int rowSize,
+            const MV* previous, uint32_t prevMvStride, int factor, int* minError, int* rawSsd, int row, const int rowSize,
             const double* blockVariance, uint32_t varStride);
 
         /* variance of every motionEstimationLumaDoubleRes block of the rows it searches for (row, rowSize);
@@ -181,6 +181,7 @@ namespace X265_NS {
         uint32_t   mvsStride2;
         int*       error;
         int*       noise;
+        int*       ssd;     /* luma SSD of each 8x8 block at its final motion vector (before the error normalization) */
         int        poc;
         pixel*     lowres;
         pixel*     lowerRes;
@@ -227,6 +228,13 @@ namespace X265_NS {
 
         double*  m_blockVariance;   /* source block variances shared by the per-reference ME jobs */
         uint32_t m_blockVarStride;
+
+        /* A reference block whose luma SSD exceeds this is treated as "content not found": motion
+         * search found nothing that matches current block. Such references get no
+         * weight, and a block with no found reference is left unfiltered. */
+        int64_t  m_notFoundSsd;
+
+        void computeNotFoundThreshold(Frame* frame, TemporalFilterRefPicInfo* mcstfRefList, int numRef);
 
         /* the block grid of mvs, noise and error: 8x8 luma blocks, or the 4x4 chroma blocks of
          * the bilateral filter, whichever plane has more */

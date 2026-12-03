@@ -29,6 +29,13 @@
 #include "framedata.h"
 #include "analysis.h"
 
+#include <algorithm>
+#include <vector>
+
+/* A reference block counts as "content not found" when its SSD exceeds. A genuine matches sit at
+ * the frame noise level, unmatched content at 100-10000x it */
+#define MCSTF_NOT_FOUND_FACTOR 32
+
 using namespace X265_NS;
 
 namespace X265_NS {
@@ -465,6 +472,7 @@ TemporalFilter::TemporalFilter()
     m_sigmaMultiplier = 9.0;
     m_sigmaZeroPoint = 10.0;
     m_overallStrength = 0.95;
+    m_notFoundSsd = 0;
     m_metld = NULL;
     m_blockVariance = NULL;
     m_blockVarStride = 0;
@@ -513,23 +521,18 @@ int TemporalFilter::createRefPicInfo(TemporalFilterRefPicInfo* refFrame)
     const uint32_t numBlocks = m_blockGridStride * m_blockGridRows;
     const uint32_t numBlocks16 = (m_sourceWidth / 16) * (m_sourceHeight / 16);
 
-    // cppcheck-suppress cstyleCast
     CHECKED_MALLOC_ZERO(refFrame->mvs, MV, numBlocks);
     refFrame->mvsStride = m_blockGridStride;
-    // cppcheck-suppress cstyleCast
     CHECKED_MALLOC_ZERO(refFrame->mvs0, MV, numBlocks16);
     refFrame->mvsStride0 = m_sourceWidth / 16;
-    // cppcheck-suppress cstyleCast
     CHECKED_MALLOC_ZERO(refFrame->mvs1, MV, numBlocks16);
     refFrame->mvsStride1 = m_sourceWidth / 16;
-    // cppcheck-suppress cstyleCast
     CHECKED_MALLOC_ZERO(refFrame->mvs2, MV, numBlocks16);
     refFrame->mvsStride2 = m_sourceWidth / 16;
 
-    // cppcheck-suppress cstyleCast
     CHECKED_MALLOC_ZERO(refFrame->noise, int, numBlocks);
-    // cppcheck-suppress cstyleCast
     CHECKED_MALLOC_ZERO(refFrame->error, int, numBlocks);
+    CHECKED_MALLOC_ZERO(refFrame->ssd, int, numBlocks);
 
     refFrame->slicetype = X265_TYPE_AUTO;
 
@@ -549,6 +552,7 @@ void TemporalFilter::resetRefPicInfo(TemporalFilterRefPicInfo* refFrame)
     memset(refFrame->mvs, 0, sizeof(MV) * numBlocks);
     memset(refFrame->noise, 0, sizeof(int) * numBlocks);
     memset(refFrame->error, 0, sizeof(int) * numBlocks);
+    memset(refFrame->ssd, 0, sizeof(int) * numBlocks);
 }
 
 int MotionEstimatorTLD::motionErrorLumaSSD(pixel* src,
@@ -702,6 +706,10 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
                     ww *= (error < 50) ? 1.2 : ((error > 100) ? 0.8 : 1);
                     sw *= (error < 50) ? 1.3 : 1;
                     ww *= ((minError + 1) / (error + 1));
+
+                     /* With no found reference the block keeps its source samples (all weights 0). */
+                    if (m_notFoundSsd && refPicInfo->ssd[(by / blkSize) * refPicInfo->mvsStride + (bx / blkSize)] > m_notFoundSsd)
+                        ww = 0;
                     vww[i] = weightScaling * s_refStrengths[refStrengthRow][index] * ww;
                     vsw[i] = 2 * sw * sigmaSq;
                 }
@@ -723,6 +731,40 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
     }
 }
 
+void TemporalFilter::computeNotFoundThreshold(Frame* frame, TemporalFilterRefPicInfo* mcstfRefList, int numRef)
+{
+    const int blkSize = 8;  /* the luma block of motionEstimationLumaDoubleRes */
+    const int blocksX = frame->m_fencPic->m_picWidth / blkSize;
+    const int blocksY = frame->m_fencPic->m_picHeight / blkSize;
+    const uint32_t stride = mcstfRefList[0].mvsStride;
+
+    std::vector<int> bestSsd;
+    bestSsd.reserve((size_t)blocksX * blocksY);
+    for (int by = 0; by < blocksY; by++)
+    {
+        for (int bx = 0; bx < blocksX; bx++)
+        {
+            int best = INT_MAX;
+            for (int i = 0; i < numRef; i++)
+                best = X265_MIN(best, mcstfRefList[i].ssd[by * stride + bx]);
+            bestSsd.push_back(best);
+        }
+    }
+
+    if (bestSsd.empty())
+    {
+        m_notFoundSsd = 0;
+        return;
+    }
+
+    std::vector<int>::iterator q = bestSsd.begin() + bestSsd.size() / 4;
+    std::nth_element(bestSsd.begin(), q, bestSsd.end());
+    const int64_t matchSsd = *q;
+
+    const int64_t floorSsd = (int64_t)(blkSize * blkSize) * (4LL << (2 * (m_bitDepth - 8)));
+    m_notFoundSsd = X265_MAX(MCSTF_NOT_FOUND_FACTOR * matchSsd, floorSsd);
+}
+
 //  Splits the frame into 64-row blocks, dispatches jobs to the threadpool via BilateralFilterGroup, then returns.
 void TemporalFilter::bilateralFilter(Frame* curFrame, TemporalFilterRefPicInfo* mcstfRefList, PicYuv** compensatedPics, ThreadPool* pool)
 {
@@ -733,6 +775,8 @@ void TemporalFilter::bilateralFilter(Frame* curFrame, TemporalFilterRefPicInfo* 
 
     if (numRef == 0)
         return;
+
+    computeNotFoundThreshold(curFrame, mcstfRefList, numRef);
 
     if (!pool)
     {
@@ -885,7 +929,7 @@ void MotionEstimatorTLD::computeBlockVariance(PicYuv* orig, double* blockVarianc
 }
 
 void MotionEstimatorTLD::motionEstimationLumaDoubleRes(MV *mvs, uint32_t mvStride, PicYuv *orig, PicYuv *buffer,
-                                                       const MV *previous, uint32_t prevMvStride, int factor, int* minError, int row, const int rowSize,
+                                                       const MV *previous, uint32_t prevMvStride, int factor, int* minError, int* rawSsd, int row, const int rowSize,
                                                        const double* blockVariance, uint32_t varStride)
 {
 
@@ -1008,9 +1052,11 @@ void MotionEstimatorTLD::motionEstimationLumaDoubleRes(MV *mvs, uint32_t mvStrid
 
             const double variance = blockVariance[(blockY / blockSize) * varStride + (blockX / blockSize)];
 
+            int mvIdx = (blockY / stepSize) * mvStride + (blockX / stepSize);
+            rawSsd[mvIdx] = leastError;
+
             leastError = (int)(20 * ((leastError + 5.0) / (variance + 5.0)) + (leastError / (blockSize * blockSize)) / 50);
 
-            int mvIdx = (blockY / stepSize) * mvStride + (blockX / stepSize);
             mvs[mvIdx] = best;
             minError[mvIdx] = leastError;
         }
@@ -1033,5 +1079,7 @@ void TemporalFilter::destroyRefPicInfo(TemporalFilterRefPicInfo* curFrame)
             X265_FREE(curFrame->noise);
         if (curFrame->error)
             X265_FREE(curFrame->error);
+        if (curFrame->ssd)
+            X265_FREE(curFrame->ssd);
     }
 }
