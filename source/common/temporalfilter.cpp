@@ -34,9 +34,11 @@
 
 /* A reference block counts as "content not found" when its SSD exceeds. A genuine matches sit at
  * the frame noise level, unmatched content at 100-10000x it */
-#define MCSTF_NOT_FOUND_FACTOR 32
+#define MCSTF_NOT_FOUND_FACTOR 128
 
-using namespace X265_NS;
+#define MCSTF_NOTFOUND_MV_SPREAD 40.0
+
+    using namespace X265_NS;
 
 namespace X265_NS {
 
@@ -694,6 +696,33 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
                 // Step 2: pre-compute vww / vsw (block-level)
                 double vww[MCSTF_MAX_REFS] = {};
                 double vsw[MCSTF_MAX_REFS] = {};
+
+                 /* motion reliability for this block: spread of per-frame velocity (mv / origOffset)
+                 * across references, read from the co-located luma 8x8 block. ~0 for static or a
+                 * coherent pan (grain/detail -> keep filtering), large when motion search could not
+                 * track the block (ghost/incorrect blend -> allow the not-found test to drop it). */
+                double vsumx = 0, vsumy = 0, vsqx = 0, vsqy = 0;
+                int vn = 0;
+                for (int i = 0; i < numRefs; i++)
+                {
+                    TemporalFilterRefPicInfo *rp = &m_mcstfRefList[i];
+                    if (!rp->origOffset) continue;
+                    const int li = ((by << csy) / 8) * rp->mvsStride + ((bx << csx) / 8);
+                    const double vx = (double)rp->mvs[li].x / rp->origOffset;
+                    const double vy = (double)rp->mvs[li].y / rp->origOffset;
+                    vsumx += vx;
+                    vsumy += vy;
+                    vsqx += vx * vx;
+                    vsqy += vy * vy;
+                    vn++;
+                }
+                double mvSpread = 0;
+                if (vn > 1)
+                {
+                    const double mx = vsumx / vn, my = vsumy / vn;
+                    mvSpread = sqrt(X265_MAX(0.0, vsqx / vn - mx * mx) + X265_MAX(0.0, vsqy / vn - my * my));
+                }
+
                 for (int i = 0; i < numRefs; i++)
                 {
                     TemporalFilterRefPicInfo* refPicInfo = &m_mcstfRefList[i];
@@ -707,8 +736,8 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
                     sw *= (error < 50) ? 1.3 : 1;
                     ww *= ((minError + 1) / (error + 1));
 
-                     /* With no found reference the block keeps its source samples (all weights 0). */
-                    if (m_notFoundSsd && refPicInfo->ssd[(by / blkSize) * refPicInfo->mvsStride + (bx / blkSize)] > m_notFoundSsd)
+                    const int ssdIdx = ((by << csy) / 8) * refPicInfo->mvsStride + ((bx << csx) / 8);
+                    if (m_notFoundSsd && refPicInfo->ssd[ssdIdx] > m_notFoundSsd && mvSpread > MCSTF_NOTFOUND_MV_SPREAD)
                         ww = 0;
                     vww[i] = weightScaling * s_refStrengths[refStrengthRow][index] * ww;
                     vsw[i] = 2 * sw * sigmaSq;
