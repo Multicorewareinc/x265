@@ -7348,7 +7348,7 @@ cglobal intra_pred_ang8_33, 3,5,8
 %endmacro
 
 INIT_XMM sse4
-cglobal ang16_mode_3_33
+cglobal_noendbr ang16_mode_3_33
     test        r6d,       r6d
     movu        m0,        [r2 + 2]                   ; [8 7 6 5 4 3 2 1]
     movu        m1,        [r2 + 18]                  ; [16 15 14 13 12 11 10 9]
@@ -7535,7 +7535,7 @@ cglobal ang16_mode_3_33
 
     ret
 
-cglobal ang16_mode_4_32
+cglobal_noendbr ang16_mode_4_32
     test        r6d,       r6d
     movu        m0,        [r2 + 2]                   ; [8 7 6 5 4 3 2 1]
     movu        m1,        [r2 + 18]                  ; [16 15 14 13 12 11 10 9]
@@ -7731,7 +7731,7 @@ cglobal ang16_mode_4_32
 
     ret
 
-cglobal ang16_mode_5_31
+cglobal_noendbr ang16_mode_5_31
     test        r6d,       r6d
     movu        m0,        [r2 + 2]                   ; [8 7 6 5 4 3 2 1]
     movu        m1,        [r2 + 18]                  ; [16 15 14 13 12 11 10 9]
@@ -7923,7 +7923,7 @@ cglobal ang16_mode_5_31
 
     ret
 
-cglobal ang16_mode_6_30
+cglobal_noendbr ang16_mode_6_30
     test        r6d,       r6d
     movu        m0,        [r2 + 2]                   ; [8 7 6 5 4 3 2 1]
     movu        m1,        [r2 + 18]                  ; [16 15 14 13 12 11 10 9]
@@ -8116,7 +8116,7 @@ cglobal ang16_mode_6_30
 
     ret
 
-cglobal ang16_mode_7_29
+cglobal_noendbr ang16_mode_7_29
     test        r6d,       r6d
     movu        m0,        [r2 + 2]                   ; [8 7 6 5 4 3 2 1]
     movu        m1,        [r2 + 18]                  ; [16 15 14 13 12 11 10 9]
@@ -8303,7 +8303,7 @@ cglobal ang16_mode_7_29
 
     ret
 
-cglobal ang16_mode_8_28
+cglobal_noendbr ang16_mode_8_28
     test        r6d,       r6d
     movu        m0,        [r2 + 2]                   ; [8 7 6 5 4 3 2 1]
     movu        m1,        [r2 + 18]                  ; [16 15 14 13 12 11 10 9]
@@ -8492,7 +8492,7 @@ cglobal ang16_mode_8_28
 
     ret
 
-cglobal ang16_mode_9_27
+cglobal_noendbr ang16_mode_9_27
     test        r6d,       r6d
     movu        m0,        [r2 + 2]                   ; [8 7 6 5 4 3 2 1]
     movu        m1,        [r2 + 4]                   ; [9 8 7 6 5 4 3 2]
@@ -8668,7 +8668,7 @@ cglobal ang16_mode_9_27
 
     ret
 
-cglobal ang16_mode_11_25
+cglobal_noendbr ang16_mode_11_25
     test        r6d,       r6d
     movu        m0,        [r2]                       ; [7 6 5 4 3 2 1 0]
     movu        m1,        [r2 + 2]                   ; [8 7 6 5 4 3 2 1]
@@ -8846,7 +8846,7 @@ cglobal ang16_mode_11_25
 
     ret
 
-cglobal ang16_mode_12_24
+cglobal_noendbr ang16_mode_12_24
     test        r3d,       r3d
     movu        m0,        [r2]                       ; [7 6 5 4 3 2 1 0]
     movu        m1,        [r2 + 2]                   ; [8 7 6 5 4 3 2 1]
@@ -9037,7 +9037,7 @@ cglobal ang16_mode_12_24
 
     ret
 
-cglobal ang16_mode_13_23
+cglobal_noendbr ang16_mode_13_23
     test        r3d,       r3d
     movu        m0,        [r2]                       ; [7 6 5 4 3 2 1 0]
     movu        m1,        [r2 + 2]                   ; [8 7 6 5 4 3 2 1]
@@ -9236,7 +9236,7 @@ cglobal ang16_mode_13_23
 
     ret
 
-cglobal ang16_mode_14_22
+cglobal_noendbr ang16_mode_14_22
     test        r3d,       r3d
     movu        m0,        [r2]                       ; [7 6 5 4 3 2 1 0]
     movu        m1,        [r2 + 2]                   ; [8 7 6 5 4 3 2 1]
@@ -9443,7 +9443,7 @@ cglobal ang16_mode_14_22
 
     ret
 
-cglobal ang16_mode_15_21
+cglobal_noendbr ang16_mode_15_21
     test        r3d,       r3d
     movu        m0,        [r2]                       ; [7 6 5 4 3 2 1 0]
     movu        m1,        [r2 + 2]                   ; [8 7 6 5 4 3 2 1]
@@ -9659,7 +9659,7 @@ cglobal ang16_mode_15_21
 
     ret
 
-cglobal ang16_mode_16_20
+cglobal_noendbr ang16_mode_16_20
     test        r4d,       r4d
     lea         r4,        [r1 * 3]
     movu        m0,        [r2]                       ; [7 6 5 4 3 2 1 0]
@@ -9886,7 +9886,7 @@ cglobal ang16_mode_16_20
 
     ret
 
-cglobal ang16_mode_17_19
+cglobal_noendbr ang16_mode_17_19
     test        r4d,       r4d
     lea         r4,        [r1 * 3]
     movu        m0,        [r2]                       ; [7 6 5 4 3 2 1 0]
@@ -11204,7 +11204,7 @@ cglobal intra_pred_ang16_2, 3,5,3
 
 %if ARCH_X86_64
 ;; angle 16, modes 3 and 33
-cglobal ang16_mode_3_33
+cglobal_noendbr ang16_mode_3_33
     test            r6d, r6d
 
     movu            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -11367,7 +11367,7 @@ cglobal ang16_mode_3_33
     ret
 
 ;; angle 16, modes 4 and 32
-cglobal ang16_mode_4_32
+cglobal_noendbr ang16_mode_4_32
     test            r6d, r6d
 
     movu            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -11536,7 +11536,7 @@ cglobal ang16_mode_4_32
     ret
 
 ;; angle 16, modes 5 and 31
-cglobal ang16_mode_5_31
+cglobal_noendbr ang16_mode_5_31
     test            r6d, r6d
 
     movu            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -11695,7 +11695,7 @@ cglobal ang16_mode_5_31
     ret
 
 ;; angle 16, modes 6 and 30
-cglobal ang16_mode_6_30
+cglobal_noendbr ang16_mode_6_30
     test            r6d, r6d
 
     movu            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -11853,7 +11853,7 @@ cglobal ang16_mode_6_30
     TRANSPOSE_STORE_AVX2 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 16
     ret
 ;; angle 16, modes 7 and 29
-cglobal ang16_mode_7_29
+cglobal_noendbr ang16_mode_7_29
     test            r6d, r6d
 
     movu            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -12007,7 +12007,7 @@ cglobal ang16_mode_7_29
     ret
 
 ;; angle 16, modes 8 and 28
-cglobal ang16_mode_8_28
+cglobal_noendbr ang16_mode_8_28
     test            r6d, r6d
 
     movu            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -12159,7 +12159,7 @@ cglobal ang16_mode_8_28
     ret
 
 ;; angle 16, modes 9 and 27
-cglobal ang16_mode_9_27
+cglobal_noendbr ang16_mode_9_27
     test            r6d, r6d
 
     movu            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -12299,7 +12299,7 @@ cglobal ang16_mode_9_27
     ret
 
 ;; angle 16, modes 11 and 25
-cglobal ang16_mode_11_25
+cglobal_noendbr ang16_mode_11_25
     test            r6d, r6d
 
     movu            m0, [r2]                        ; [15 14 13 12 11 10  9  8  7  6  5  4  3  2  1  0]
@@ -12435,7 +12435,7 @@ cglobal ang16_mode_11_25
     ret
 
 ;; angle 16, modes 12 and 24
-cglobal ang16_mode_12_24
+cglobal_noendbr ang16_mode_12_24
     test            r6d, r6d
 
     movu            m0, [r2]                        ; [15 14 13 12 11 10  9  8  7  6  5  4  3  2  1  0]
@@ -12589,7 +12589,7 @@ cglobal ang16_mode_12_24
     ret
 
 ;; angle 16, modes 13 and 23
-cglobal ang16_mode_13_23
+cglobal_noendbr ang16_mode_13_23
     test            r6d, r6d
 
     movu            m0, [r2]                        ; [15 14 13 12 11 10  9  8  7  6  5  4  3  2  1  0]
@@ -12749,7 +12749,7 @@ cglobal ang16_mode_13_23
     ret
 
 ;; angle 16, modes 14 and 22
-cglobal ang16_mode_14_22
+cglobal_noendbr ang16_mode_14_22
     test            r6d, r6d
 
     movu            m0, [r2]                        ; [15 14 13 12 11 10  9  8  7  6  5  4  3  2  1  0]
@@ -12916,7 +12916,7 @@ cglobal ang16_mode_14_22
     ret
 
 ;; angle 16, modes 15 and 21
-cglobal ang16_mode_15_21
+cglobal_noendbr ang16_mode_15_21
     test            r6d, r6d
 
     movu            m0, [r2]                        ; [15 14 13 12 11 10  9  8  7  6  5  4  3  2  1  0]
@@ -13089,7 +13089,7 @@ cglobal ang16_mode_15_21
     ret
 
 ;; angle 16, modes 16 and 20
-cglobal ang16_mode_16_20
+cglobal_noendbr ang16_mode_16_20
     test            r6d, r6d
 
     movu            m0, [r2]                        ; [15 14 13 12 11 10  9  8  7  6  5  4  3  2  1  0]
@@ -13269,7 +13269,7 @@ cglobal ang16_mode_16_20
     ret
 
 ;; angle 16, modes 17 and 19
-cglobal ang16_mode_17_19
+cglobal_noendbr ang16_mode_17_19
     test            r6d, r6d
 
     movu            m0, [r2]                        ; [15 14 13 12 11 10  9  8  7  6  5  4  3  2  1  0]
@@ -14230,7 +14230,7 @@ cglobal intra_pred_ang32_33, 3,7,13
     RET
 
 ;; angle 32, modes 4 and 32
-cglobal ang32_mode_4_32
+cglobal_noendbr ang32_mode_4_32
     test            r6d, r6d
 
     movu            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -14447,7 +14447,7 @@ cglobal intra_pred_ang32_32, 3,7,13
     RET
 
 ;; angle 32, modes 5 and 31
-cglobal ang32_mode_5_31
+cglobal_noendbr ang32_mode_5_31
     test            r6d, r6d
 
     movu            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -14656,7 +14656,7 @@ cglobal intra_pred_ang32_31, 3,7,13
     RET
 
 ;; angle 32, modes 6 and 30
-cglobal ang32_mode_6_30
+cglobal_noendbr ang32_mode_6_30
     test            r6d, r6d
 
     movu            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -14865,7 +14865,7 @@ cglobal intra_pred_ang32_30, 3,7,14
     RET
 
 ;; angle 32, modes 7 and 29
-cglobal ang32_mode_7_29
+cglobal_noendbr ang32_mode_7_29
     test            r6d, r6d
 
     movu            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -15072,7 +15072,7 @@ cglobal intra_pred_ang32_29, 3,7,14
     RET
 
 ;; angle 32, modes 8 and 28
-cglobal ang32_mode_8_28
+cglobal_noendbr ang32_mode_8_28
     test            r6d, r6d
 
     movu            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -15603,7 +15603,7 @@ cglobal intra_pred_ang32_25, 3,7,12, 0-4
     RET
 
 ;; angle 32, modes 12 and 24, row 0 to 15
-cglobal ang32_mode_12_24_0_15
+cglobal_noendbr ang32_mode_12_24_0_15
     test            r6d, r6d
 
     movu            m0, [r2]                        ; [15 14 13 12 11 10  9  8  7  6  5  4  3  2  1  0]
@@ -15759,7 +15759,7 @@ cglobal ang32_mode_12_24_0_15
     ret
 
 ;; angle 32, modes 12 and 24, row 16 to 31
-cglobal ang32_mode_12_24_16_31
+cglobal_noendbr ang32_mode_12_24_16_31
     test            r6d, r6d
 
     movu            m0, [r2]                        ; [15 14 13 12 11 10  9  8  7  6  5  4  3  2  1  0]
@@ -15986,7 +15986,7 @@ cglobal intra_pred_ang32_24, 3,7,14, 0-16
     RET
 
 ;; angle 32, modes 13 and 23, row 0 to 15
-cglobal ang32_mode_13_23_row_0_15
+cglobal_noendbr ang32_mode_13_23_row_0_15
     test            r6d, r6d
 
     movu            m0, [r2]                        ; [15 14 13 12 11 10  9  8  7  6  5  4  3  2  1  0]
@@ -16148,7 +16148,7 @@ cglobal ang32_mode_13_23_row_0_15
     ret
 
 ;; angle 32, modes 13 and 23, row 16 to 31
-cglobal ang32_mode_13_23_row_16_31
+cglobal_noendbr ang32_mode_13_23_row_16_31
     test            r6d, r6d
 
     movu            m0, [r2]                        ; [11 10  9  8  7  6  5  4  3  2  1  0  4  7 11 14]
@@ -16472,7 +16472,7 @@ cglobal intra_pred_ang32_23, 3,7,14, 0-16
 %endmacro
 
 ;; angle 32, modes 14 and 22, row 0 to 15
-cglobal ang32_mode_14_22_rows_0_15
+cglobal_noendbr ang32_mode_14_22_rows_0_15
     test            r6d, r6d
 
     movu            m0, [r2 - 12]
@@ -16632,7 +16632,7 @@ cglobal ang32_mode_14_22_rows_0_15
     ret
 
 ;; angle 32, modes 14 and 22, rows 16 to 31
-cglobal ang32_mode_14_22_rows_16_31
+cglobal_noendbr ang32_mode_14_22_rows_16_31
     test            r6d, r6d
 
     movu            m0, [r2 - 24]
@@ -16908,7 +16908,7 @@ cglobal intra_pred_ang32_22, 3,8,14
     RET
 
 ;; angle 32, modes 15 and 21, row 0 to 15
-cglobal ang32_mode_15_21_rows_0_15
+cglobal_noendbr ang32_mode_15_21_rows_0_15
     test            r6d, r6d
 
     movu            m0, [r2 - 16]
@@ -17067,7 +17067,7 @@ cglobal ang32_mode_15_21_rows_0_15
     ret
 
 ;; angle 32, modes 15 and 21, rows 16 to 31
-cglobal ang32_mode_15_21_rows_16_31
+cglobal_noendbr ang32_mode_15_21_rows_16_31
     test            r6d, r6d
 
     movu            m0, [r2 - 32]
@@ -17341,7 +17341,7 @@ cglobal intra_pred_ang32_21, 3,8,14
     RET
 
 ;; angle 32, modes 16 and 20, row 0 to 15
-cglobal ang32_mode_16_20_rows_0_15
+cglobal_noendbr ang32_mode_16_20_rows_0_15
     test            r6d, r6d
 
     movu            m0, [r2 - 20]
@@ -17514,7 +17514,7 @@ cglobal ang32_mode_16_20_rows_0_15
     ret
 
 ;; angle 32, modes 16 and 20, rows 16 to 31
-cglobal ang32_mode_16_20_rows_16_31
+cglobal_noendbr ang32_mode_16_20_rows_16_31
     test            r6d, r6d
 
     movu            m0, [r2 - 40]
@@ -17801,7 +17801,7 @@ cglobal intra_pred_ang32_20, 3,8,14
     RET
 
 ;; angle 32, modes 17 and 19, row 0 to 15
-cglobal ang32_mode_17_19_rows_0_15
+cglobal_noendbr ang32_mode_17_19_rows_0_15
     test            r6d, r6d
 
     movu            m0, [r2 - 24]
@@ -18650,7 +18650,7 @@ cglobal intra_pred_ang32_26, 3,3,2
     RET
 
 ;; angle 16, modes 9 and 27
-cglobal ang16_mode_9_27
+cglobal_noendbr ang16_mode_9_27
     test            r6d, r6d
 
     vbroadcasti32x8 m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -18788,7 +18788,7 @@ cglobal intra_pred_ang32_27, 3,7,17
     call        ang16_mode_9_27
     RET
 ;; angle 16, modes 11 and 25
-cglobal ang16_mode_11_25
+cglobal_noendbr ang16_mode_11_25
     test            r6d, r6d
 
     vbroadcasti32x8  m0, [r2]                        ; [15 14 13 12 11 10  9  8  7  6  5  4  3  2  1  0]
@@ -18985,7 +18985,7 @@ cglobal intra_pred_ang16_25, 3,7,17
     lea         r4,        [r1 * 3]
     call        ang16_mode_11_25
     RET
-cglobal ang16_mode_5_31
+cglobal_noendbr ang16_mode_5_31
     test            r6d, r6d
 
     vbroadcasti32x8            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -19113,7 +19113,7 @@ cglobal ang16_mode_5_31
     TRANSPOSE_STORE_AVX2 4, 5, 6, 7, 8, 9, 10, 2, 0, 1, 16
     ret
 ;; angle 32, modes 5 and 31
-cglobal ang32_mode_5_31
+cglobal_noendbr ang32_mode_5_31
     test            r6d, r6d
 
     vbroadcasti32x8            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -19300,7 +19300,7 @@ cglobal intra_pred_ang16_31, 3,7,17
     call        ang16_mode_5_31
     RET
 ;; angle 16, modes 4 and 32
-cglobal ang16_mode_4_32
+cglobal_noendbr ang16_mode_4_32
     test            r6d, r6d
 
     vbroadcasti32x8            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -19454,7 +19454,7 @@ cglobal ang16_mode_4_32
     TRANSPOSE_STORE_AVX2 4, 5, 6, 7, 8, 9, 10, 3, 0, 1, 16
     ret
 ;; angle 32, modes 4 and 32
-cglobal ang32_mode_4_32
+cglobal_noendbr ang32_mode_4_32
     test            r6d, r6d
 
     vbroadcasti32x8            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -19664,7 +19664,7 @@ cglobal intra_pred_ang16_32, 3,7,17
     call        ang16_mode_4_32
     RET
 ;; angle 16, modes 6 and 30
-cglobal ang16_mode_6_30
+cglobal_noendbr ang16_mode_6_30
     test            r6d, r6d
 
     vbroadcasti32x8            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -19798,7 +19798,7 @@ cglobal ang16_mode_6_30
     TRANSPOSE_STORE_AVX2 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 16
     ret
 ;; angle 32, modes 6 and 30
-cglobal ang32_mode_6_30
+cglobal_noendbr ang32_mode_6_30
     test            r6d, r6d
 
     vbroadcasti32x8            m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -19997,7 +19997,7 @@ cglobal intra_pred_ang16_30, 3,7,17
     RET
 
 ;; angle 16, modes 8 and 28
-cglobal ang16_mode_8_28
+cglobal_noendbr ang16_mode_8_28
     test            r6d, r6d
 
     vbroadcasti32x8            m0, [r2 + 2]         ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -20109,7 +20109,7 @@ cglobal ang16_mode_8_28
     ret
 
 ;; angle 32, modes 8 and 28
-cglobal ang32_mode_8_28
+cglobal_noendbr ang32_mode_8_28
     test            r6d, r6d
 
     vbroadcasti32x8            m0, [r2 + 2]         ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -20310,7 +20310,7 @@ cglobal intra_pred_ang16_28, 3,7,16
     RET
 
 ;; angle 16, modes 7 and 29
-cglobal ang16_mode_7_29
+cglobal_noendbr ang16_mode_7_29
     test            r6d, r6d
 
     vbroadcasti32x8             m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -20434,7 +20434,7 @@ cglobal ang16_mode_7_29
     TRANSPOSE_STORE_AVX2 4, 5, 6, 7, 8, 9, 10, 0, 1, 2, 16
     ret
 ;; angle 32, modes 7 and 29
-cglobal ang32_mode_7_29
+cglobal_noendbr ang32_mode_7_29
     test            r6d, r6d
 
     vbroadcasti32x8             m0, [r2 + 2]                    ; [16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]

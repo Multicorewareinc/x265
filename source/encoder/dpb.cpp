@@ -389,41 +389,65 @@ void DPB::computeRPS(int curPoc, int tempId, bool isRAP, RPS * rps, unsigned int
 {
     unsigned int poci = 0, numNeg = 0, numPos = 0;
 
-    Frame* iterPic = m_picList.first();
-
-    while (iterPic && (poci < maxDecPicBuffer - 1))
+    /* hierarchical B-pyramid: add the pictures the rest of the mini-GOP still needs (nearest past
+     * reference p0 and all later references) first, so the DPB limit cannot drop the next anchor */
+    const bool bHierB = !m_bTemporalSublayer && IS_X265_TYPE_B(frametype) && m_picList.first() &&
+                        m_picList.first()->m_param->bBPyramid == X265_B_PYRAMID_HIERARCHICAL;
+    int p0Poc = INT_MIN;
+    if (bHierB)
     {
-        int layer = iterPic->m_param->numViews > 1 ? iterPic->m_viewId : (iterPic->m_param->numScalableLayers > 1) ? iterPic->m_sLayerId : 0;
-        if (iterPic->m_valid && (iterPic->m_poc != curPoc) && iterPic->m_encData->m_bHasReferences && layer == scalableLayerId)
+        for (Frame* iterPic = m_picList.first(); iterPic; iterPic = iterPic->m_next)
         {
-            bool bKeep;
-            if (m_bTemporalSublayer)
-                /* temporal sub-layers: only pictures of the same or a lower sub-layer */
-                bKeep = iterPic->m_tempLayer <= tempId;
-            else if (iterPic->m_param->bBPyramid == X265_B_PYRAMID_HIERARCHICAL)
-                /* hierarchical B-pyramid: B-refs keep the pictures of the same or a lower pyramid level,
-                 * P frames keep the I/P frames, non-reference B frames keep all */
-                bKeep = ((iterPic->m_bPyramidLayer <= pyramidLayer) || (frametype == X265_TYPE_P && iterPic->m_lowres.sliceType <= X265_TYPE_P) || frametype == X265_TYPE_B) &&
-                        (curPoc - iterPic->m_poc <= (int)X265_MAX(16, iterPic->m_param->bframes + 1));
-            else
-                bKeep = true;
-            if (bKeep && ((m_lastIDR >= curPoc) || (m_lastIDR <= iterPic->m_poc)))
-            {
-#if ENABLE_MULTIVIEW
-                    if (iterPic->m_param->numViews > 1 && layer && numNeg == (uint8_t)(iterPic->m_param->maxNumReferences - 1) && (iterPic->m_poc - curPoc) < 0)
-                    {
-                        iterPic = iterPic->m_next;
-                        continue;
-                    }
-#endif
-                    rps->poc[poci] = iterPic->m_poc;
-                    rps->deltaPOC[poci] = rps->poc[poci] - curPoc;
-                    (rps->deltaPOC[poci] < 0) ? numNeg++ : numPos++;
-                    rps->bUsed[poci] = !isRAP;
-                    poci++;
-            }
+            int layer = iterPic->m_param->numViews > 1 ? iterPic->m_viewId : (iterPic->m_param->numScalableLayers > 1) ? iterPic->m_sLayerId : 0;
+            if (iterPic->m_valid && iterPic->m_poc < curPoc && iterPic->m_encData->m_bHasReferences && layer == scalableLayerId &&
+                ((m_lastIDR >= curPoc) || (m_lastIDR <= iterPic->m_poc)))
+                p0Poc = X265_MAX(p0Poc, iterPic->m_poc);
         }
-        iterPic = iterPic->m_next;
+    }
+
+    for (int pass = bHierB ? 0 : 1; pass < 2; pass++)
+    {
+        Frame* iterPic = m_picList.first();
+
+        while (iterPic && (poci < maxDecPicBuffer - 1))
+        {
+            int layer = iterPic->m_param->numViews > 1 ? iterPic->m_viewId : (iterPic->m_param->numScalableLayers > 1) ? iterPic->m_sLayerId : 0;
+            if (iterPic->m_valid && (iterPic->m_poc != curPoc) && iterPic->m_encData->m_bHasReferences && layer == scalableLayerId)
+            {
+                const bool bNeeded = bHierB && (iterPic->m_poc > curPoc || iterPic->m_poc == p0Poc);
+                bool bKeep;
+                if (bHierB && pass == 0)
+                    bKeep = bNeeded;
+                else if (bNeeded)
+                    bKeep = false; /* already added in pass 0 */
+                else if (m_bTemporalSublayer)
+                    /* temporal sub-layers: only pictures of the same or a lower sub-layer */
+                    bKeep = iterPic->m_tempLayer <= tempId;
+                else if (iterPic->m_param->bBPyramid == X265_B_PYRAMID_HIERARCHICAL)
+                    /* hierarchical B-pyramid: B-refs keep the pictures of the same or a lower pyramid level,
+                     * P frames keep the I/P frames, non-reference B frames keep all */
+                    bKeep = ((iterPic->m_bPyramidLayer <= pyramidLayer) || (frametype == X265_TYPE_P && iterPic->m_lowres.sliceType <= X265_TYPE_P) || frametype == X265_TYPE_B) &&
+                            (curPoc - iterPic->m_poc <= (int)X265_MAX(16, iterPic->m_param->bframes + 1));
+                else
+                    bKeep = true;
+                if (bKeep && ((m_lastIDR >= curPoc) || (m_lastIDR <= iterPic->m_poc)))
+                {
+#if ENABLE_MULTIVIEW
+                        if (iterPic->m_param->numViews > 1 && layer && numNeg == (uint8_t)(iterPic->m_param->maxNumReferences - 1) && (iterPic->m_poc - curPoc) < 0)
+                        {
+                            iterPic = iterPic->m_next;
+                            continue;
+                        }
+#endif
+                        rps->poc[poci] = iterPic->m_poc;
+                        rps->deltaPOC[poci] = rps->poc[poci] - curPoc;
+                        (rps->deltaPOC[poci] < 0) ? numNeg++ : numPos++;
+                        rps->bUsed[poci] = !isRAP;
+                        poci++;
+                }
+            }
+            iterPic = iterPic->m_next;
+        }
     }
 
     rps->numberOfPictures = poci;
