@@ -34,10 +34,12 @@
 
 /* A reference block counts as "content not found" when its SSD exceeds. A genuine matches sit at
  * the frame noise level, unmatched content at 100-10000x it */
-#define MCSTF_NOT_FOUND_FACTOR 128
+#define MCSTF_NOT_FOUND_FACTOR 32
 
 #define MCSTF_NOTFOUND_MV_SPREAD 40.0
 #define MCSTF_MV_AT_REACH_PCT 20
+
+#define MCSTF_REACH_MATCH_RATIO 1.5
 
     using namespace X265_NS;
 
@@ -534,8 +536,11 @@ int TemporalFilter::createRefPicInfo(TemporalFilterRefPicInfo* refFrame)
     CHECKED_MALLOC_ZERO(refFrame->mvs2, MV, numBlocks16);
     refFrame->mvsStride2 = m_sourceWidth / 16;
 
+    // cppcheck-suppress cstyleCast
     CHECKED_MALLOC_ZERO(refFrame->noise, int, numBlocks);
+    // cppcheck-suppress cstyleCast
     CHECKED_MALLOC_ZERO(refFrame->error, int, numBlocks);
+    // cppcheck-suppress cstyleCast
     CHECKED_MALLOC_ZERO(refFrame->ssd, int, numBlocks);
 
     refFrame->slicetype = X265_TYPE_AUTO;
@@ -692,7 +697,7 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
                     refPicInfo->noise[(by / blkSize) * refPicInfo->mvsStride + (bx / blkSize)] =
                         (int)round((15.0 * cntD / cntV * iVariance + 5.0) / (iDiffsum + 5.0));
                     /* an unused reference must not scale the weights of the others */
-                    if (!m_refUntracked[i]) 
+                    if (!m_refUntracked[i])
                         minError = X265_MIN( minError, +(double)refPicInfo->error[(by / blkSize) * refPicInfo->mvsStride + (bx / blkSize)]);
                     ;
                 }
@@ -710,7 +715,7 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
                 for (int i = 0; i < numRefs; i++)
                 {
                     TemporalFilterRefPicInfo *rp = &m_mcstfRefList[i];
-                    if (!rp->origOffset) continue;
+                    if (!rp->origOffset || m_refUntracked[i]) continue;
                     const int li = ((by << csy) / 8) * rp->mvsStride + ((bx << csx) / 8);
                     const double vx = (double)rp->mvs[li].x / rp->origOffset;
                     const double vy = (double)rp->mvs[li].y / rp->origOffset;
@@ -801,18 +806,18 @@ void TemporalFilter::computeNotFoundThreshold(Frame* frame, TemporalFilterRefPic
     m_notFoundSsd = X265_MAX(MCSTF_NOT_FOUND_FACTOR * matchSsd, floorSsd);
 }
 
- /* Marks the references whose motion search ran out of reach over much of the frame. When motion
-  * is beyond the reach, the search cannot find the content and settles on whichever position
-  * inside its window matches best: the MVs scatter, and a large share of them sits at the reach.
-  * On trackable motion almost none does. The per-block not-found test misses this case, since the
-  * percentile it is measured against is then itself a mismatch. */
 int TemporalFilter::markUntrackedRefs(Frame *frame, TemporalFilterRefPicInfo *mcstfRefList, int numRef)
 {
     const int blkSize = 8; /* the luma block of motionEstimationLumaDoubleRes */
     const int blocksX = frame->m_fencPic->m_picWidth / blkSize;
     const int blocksY = frame->m_fencPic->m_picHeight / blkSize;
+    const int numBlocks = blocksX * blocksY;
     const int atReach = m_metld->searchReach() - m_metld->m_motionVectorFactor; /* within one pel of it */
-    int numTracked = 0;
+    double reachPct[MCSTF_MAX_REFS];
+    int medianSsd[MCSTF_MAX_REFS];
+    std::vector<int> ssd(numBlocks);
+
+    int bestSsd = INT_MAX; /* best median SSD among the references under the share */
     for (int i = 0; i < numRef; i++)
     {
         const TemporalFilterRefPicInfo &ref = mcstfRefList[i];
@@ -823,11 +828,29 @@ int TemporalFilter::markUntrackedRefs(Frame *frame, TemporalFilterRefPicInfo *mc
             {
                 const MV &mv = ref.mvs[by * ref.mvsStride + bx];
                 count += abs(mv.x) >= atReach || abs(mv.y) >= atReach;
+                ssd[by * blocksX + bx] = ref.ssd[by * ref.mvsStride + bx];
             }
         }
-        m_refUntracked[i] = count * 100 > blocksX * blocksY * MCSTF_MV_AT_REACH_PCT;
+        std::nth_element(ssd.begin(), ssd.begin() + numBlocks / 2, ssd.end());
+        medianSsd[i] = ssd[numBlocks / 2];
+        reachPct[i] = 100.0 * count / numBlocks;
+        m_refUntracked[i] = count * 100 > numBlocks * MCSTF_MV_AT_REACH_PCT;
+        if (!m_refUntracked[i])
+            bestSsd = X265_MIN(bestSsd, medianSsd[i]);
+    }
+
+    int numTracked = 0;
+    for (int i = 0; i < numRef; i++)
+    {
+        if (m_refUntracked[i] && bestSsd != INT_MAX && medianSsd[i] <= MCSTF_REACH_MATCH_RATIO * bestSsd)
+        {
+            m_refUntracked[i] = false;
+            x265_log(frame->m_param, X265_LOG_DEBUG, "MCSTF: POC %d reference %+d kept, %.1f%% of MVs at the search reach, median SSD %.2fx the best\n",
+                     frame->m_poc, mcstfRefList[i].origOffset, reachPct[i], (double)medianSsd[i] / X265_MAX(bestSsd, 1));
+        }
         if (m_refUntracked[i])
-            x265_log(frame->m_param, X265_LOG_DEBUG, "MCSTF: POC %d reference %+d not used, %.1f%% of MVs at the search reach\n", frame->m_poc, ref.origOffset, 100.0 * count / (blocksX * blocksY));
+            x265_log(frame->m_param, X265_LOG_DEBUG, "MCSTF: POC %d reference %+d not used, %.1f%% of MVs at the search reach\n",
+                     frame->m_poc, mcstfRefList[i].origOffset, reachPct[i]);
         else
             numTracked++;
     }
@@ -845,7 +868,7 @@ void TemporalFilter::bilateralFilter(Frame* curFrame, TemporalFilterRefPicInfo* 
     if (numRef == 0)
         return;
 
-    if (!markUntrackedRefs(curFrame, mcstfRefList, numRef)) 
+    if (!markUntrackedRefs(curFrame, mcstfRefList, numRef))
         return;
 
     computeNotFoundThreshold(curFrame, mcstfRefList, numRef);
