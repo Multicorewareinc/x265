@@ -323,24 +323,24 @@ endfunc
 /***** dequant_scaling*****/
 // void dequant_scaling_c(const int16_t* quantCoef, const int32_t* deQuantCoef, int16_t* coef, int num, int per, int shift)
 function PFX(dequant_scaling_neon)
-    add             x5, x5, #4              // shift + 4
-    lsr             x3, x3, #3              // num / 8
-    cmp             x5, x4
+    add             w5, w5, #4              // shift + 4
+    lsr             w3, w3, #3              // num / 8
+    cmp             w5, w4
     blt             .dequant_skip
 
-    mov             x12, #1
-    sub             x6, x5, x4          // shift - per
-    sub             x6, x6, #1          // shift - per - 1
-    lsl             x6, x12, x6         // 1 << shift - per - 1 (add)
+    mov             w12, #1
+    sub             w6, w5, w4          // shift - per
+    sub             w6, w6, #1          // shift - per - 1
+    lsl             w6, w12, w6         // 1 << shift - per - 1 (add)
     dup             v0.4s, w6
-    sub             x7, x4, x5          // per - shift
+    sub             w7, w4, w5          // per - shift
     dup             v3.4s, w7
 
 .dequant_loop1:
     ld1             {v19.8h}, [x0], #16 // quantCoef
     ld1             {v2.4s}, [x1], #16  // deQuantCoef
     ld1             {v20.4s}, [x1], #16
-    sub             x3, x3, #1
+    sub             w3, w3, #1
     sxtl            v1.4s, v19.4h
     sxtl2           v19.4s, v19.8h
 
@@ -354,18 +354,18 @@ function PFX(dequant_scaling_neon)
     sqxtn           v16.4h, v1.4s       // x265_clip3
     sqxtn2          v16.8h, v19.4s
     st1             {v16.8h}, [x2], #16
-    cbnz            x3, .dequant_loop1
+    cbnz            w3, .dequant_loop1
     ret
 
 .dequant_skip:
-    sub             x6, x4, x5          // per - shift
+    sub             w6, w4, w5          // per - shift
     dup             v0.8h, w6
 
 .dequant_loop2:
     ld1             {v19.8h}, [x0], #16 // quantCoef
     ld1             {v2.4s}, [x1], #16  // deQuantCoef
     ld1             {v20.4s}, [x1], #16
-    sub             x3, x3, #1
+    sub             w3, w3, #1
     sxtl            v1.4s, v19.4h
     sxtl2           v19.4s, v19.8h
 
@@ -376,7 +376,7 @@ function PFX(dequant_scaling_neon)
 
     sqshl           v16.8h, v16.8h, v0.8h // coefQ << per - shift
     st1             {v16.8h}, [x2], #16
-    cbnz            x3, .dequant_loop2
+    cbnz            w3, .dequant_loop2
     ret
 endfunc
 
@@ -609,7 +609,7 @@ endfunc
 //     const int trSize)          // x7
 function PFX(scanPosLast_neon)
     // Convert unit of trSize stride from elements (int16) to bytes.
-    add             x7, x7, x7
+    lsl             w7, w7, #1
 
     // Load scan table and convert to bytes.
     ldp             q0, q1, [x6]
@@ -699,7 +699,7 @@ endfunc
 //    intptr_t trSize,       // x2
 //    uint16_t *absCoeff,    // x3
 //    uint8_t *tabSigCtx,    // x4
-//    uint16_t scanFlagMask, // x5
+//    uint32_t scanFlagMask, // x5
 //    uint8_t *baseCtx,      // x6
 //    int offset,            // x7
 //    int scanPosSigOff,     // sp
@@ -779,7 +779,7 @@ function PFX(costCoeffNxN_neon)
     fmov            w14, s1               // x14 = ctxSig
     uxtb            w14, w14
     ubfx            w11, w5, #0, #1       // x11 = sig
-    lsr             x5, x5, #1
+    lsr             w5, w5, #1
     add             x4, x4, x11           // numNonZero += sig
     ext             v1.16b, v1.16b, v31.16b, #1
     ext             v2.16b, v2.16b, v3.16b, #2
@@ -802,8 +802,7 @@ function PFX(costCoeffNxN_neon)
     add             x4, x4, x15
     str             h2, [x13]              // absCoeff[numNonZero] = tmpCoeff[blkPos]
 
-    ldr             x9, [sp, #STACK_ARG_OFFSET(1)]           // subPosBase
-    uxth            w9, w9
+    ldr             w9, [sp, #STACK_ARG_OFFSET(1)]           // subPosBase
     cmp             w9, #0
     cset            x2, eq
     add             x4, x4, x2
