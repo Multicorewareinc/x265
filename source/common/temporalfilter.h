@@ -140,6 +140,13 @@ namespace X265_NS {
         int m_searchRange;
         int m_blockSize;
 
+        /* 1/16-pel refinement window of motionEstimationLumaDoubleRes */
+        static const int s_fracSearchRange = 3;
+        /* Largest MV component, in 1/16 pel at full resolution, the hierarchical search can reach:
+        * m_searchRange at 1/4 resolution (x4), refined by m_searchRange at 1/2 (x2) and at full
+        * resolution, then by the fractional refinement (21 3/16 pel). */
+        int searchReach()const{return 7 * m_searchRange * m_motionVectorFactor + s_fracSearchRange;}
+
         void init(const x265_param* param);
 
         void motionEstimationLuma(MV* mvs, uint32_t mvStride, pixel* src, int stride, int height, int width, pixel* buf, int row, const int rowSize,
@@ -235,6 +242,13 @@ namespace X265_NS {
         int64_t  m_notFoundSsd;
 
         void computeNotFoundThreshold(Frame* frame, TemporalFilterRefPicInfo* mcstfRefList, int numRef);
+
+        /* A reference for which motion search ran out of reach over the frame (motion
+         * faster than the search can follow, or a scene cut in between): its MVs pile up at the
+         * search reach and its blocks match unrelated content, so it is not blended at all. Set
+         * per frame by markUntrackedRefs(), which returns the number of references still used. */
+        bool m_refUntracked[MCSTF_MAX_REFS];
+        int markUntrackedRefs(Frame *frame, TemporalFilterRefPicInfo *mcstfRefList, int numRef);
 
         /* the block grid of mvs, noise and error: 8x8 luma blocks, or the 4x4 chroma blocks of
          * the bilateral filter, whichever plane has more */
