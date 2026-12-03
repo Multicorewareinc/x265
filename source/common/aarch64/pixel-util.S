@@ -323,24 +323,24 @@ endfunc
 /***** dequant_scaling*****/
 // void dequant_scaling_c(const int16_t* quantCoef, const int32_t* deQuantCoef, int16_t* coef, int num, int per, int shift)
 function PFX(dequant_scaling_neon)
-    add             x5, x5, #4              // shift + 4
-    lsr             x3, x3, #3              // num / 8
-    cmp             x5, x4
+    add             w5, w5, #4              // shift + 4
+    lsr             w3, w3, #3              // num / 8
+    cmp             w5, w4
     blt             .dequant_skip
 
-    mov             x12, #1
-    sub             x6, x5, x4          // shift - per
-    sub             x6, x6, #1          // shift - per - 1
-    lsl             x6, x12, x6         // 1 << shift - per - 1 (add)
+    mov             w12, #1
+    sub             w6, w5, w4          // shift - per
+    sub             w6, w6, #1          // shift - per - 1
+    lsl             w6, w12, w6         // 1 << shift - per - 1 (add)
     dup             v0.4s, w6
-    sub             x7, x4, x5          // per - shift
+    sub             w7, w4, w5          // per - shift
     dup             v3.4s, w7
 
 .dequant_loop1:
     ld1             {v19.8h}, [x0], #16 // quantCoef
     ld1             {v2.4s}, [x1], #16  // deQuantCoef
     ld1             {v20.4s}, [x1], #16
-    sub             x3, x3, #1
+    sub             w3, w3, #1
     sxtl            v1.4s, v19.4h
     sxtl2           v19.4s, v19.8h
 
@@ -354,18 +354,18 @@ function PFX(dequant_scaling_neon)
     sqxtn           v16.4h, v1.4s       // x265_clip3
     sqxtn2          v16.8h, v19.4s
     st1             {v16.8h}, [x2], #16
-    cbnz            x3, .dequant_loop1
+    cbnz            w3, .dequant_loop1
     ret
 
 .dequant_skip:
-    sub             x6, x4, x5          // per - shift
+    sub             w6, w4, w5          // per - shift
     dup             v0.8h, w6
 
 .dequant_loop2:
     ld1             {v19.8h}, [x0], #16 // quantCoef
     ld1             {v2.4s}, [x1], #16  // deQuantCoef
     ld1             {v20.4s}, [x1], #16
-    sub             x3, x3, #1
+    sub             w3, w3, #1
     sxtl            v1.4s, v19.4h
     sxtl2           v19.4s, v19.8h
 
@@ -376,7 +376,7 @@ function PFX(dequant_scaling_neon)
 
     sqshl           v16.8h, v16.8h, v0.8h // coefQ << per - shift
     st1             {v16.8h}, [x2], #16
-    cbnz            x3, .dequant_loop2
+    cbnz            w3, .dequant_loop2
     ret
 endfunc
 
