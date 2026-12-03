@@ -3244,7 +3244,8 @@ void Encoder::fetchStats(x265_stats *stats, size_t statsSizeBytes, int layer)
         {
             stats->globalSsim = m_analyzeAll[layer].m_globalSsim / stats->encodedPictureCount;
             stats->globalPsnr = (stats->globalPsnrY * 6 + stats->globalPsnrU + stats->globalPsnrV) / (8 * stats->encodedPictureCount);
-            stats->elapsedVideoTime = (double)stats->encodedPictureCount * m_param->fpsDenom / m_param->fpsNum;
+            /* durations are in VUI clock ticks: a picture is not one tick with VFR or pulldown */
+            stats->elapsedVideoTime = (double)m_analyzeAll[layer].m_totDuration * m_param->fpsDenom / m_param->fpsNum;
             stats->bitrate = (0.001f * stats->accBits) / stats->elapsedVideoTime;
         }
         else

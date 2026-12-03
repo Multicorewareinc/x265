@@ -536,7 +536,7 @@ namespace X265_NS {
         }
    }
 
-    void CLIOptions::printStatus(uint32_t frameNum)
+    void CLIOptions::printStatus(uint32_t frameNum, x265_encoder* encoder)
     {
         char buf[200];
         int64_t time = x265_mdate();
@@ -546,7 +546,10 @@ namespace X265_NS {
 
         int64_t elapsed = time - startTime;
         double fps = elapsed > 0 ? frameNum * 1000000. / elapsed : 0;
-        float bitrate = 0.008f * totalbytes * (param->fpsNum / param->fpsDenom) / ((float)frameNum);
+        /* the encoder knows the duration of the output pictures (VFR, pulldown), the CLI does not */
+        x265_stats stats;
+        api->encoder_get_stats(encoder, &stats, sizeof(stats));
+        double bitrate = stats.bitrate;
         if (framesToBeEncoded)
         {
             int eta = (int)(elapsed * (framesToBeEncoded - frameNum) / ((int64_t)frameNum * 1000000));

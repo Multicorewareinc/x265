@@ -446,7 +446,6 @@ static const struct option long_options[] =
         bool bDither;
         uint32_t seek;              // number of frames to skip from the beginning
         uint32_t framesToBeEncoded; // number of frames to encode
-        uint64_t totalbytes;
         int64_t startTime;
         int64_t prevUpdateTime;
 
@@ -496,7 +495,6 @@ static const struct option long_options[] =
             param = NULL;
             vmafData = NULL;
             framesToBeEncoded = seek = 0;
-            totalbytes = 0;
             bProgress = true;
             bForceY4m = false;
             startTime = x265_mdate();
@@ -521,7 +519,7 @@ static const struct option long_options[] =
         }
 
         void destroy();
-        void printStatus(uint32_t frameNum);
+        void printStatus(uint32_t frameNum, x265_encoder* encoder);
         bool parse(int argc, char **argv);
         bool parseZoneParam(int argc, char **argv, x265_param* globalParam, int zonefileCount);
         bool checkParamsWithCustomPicStruct(const x265_param* globalParam, const char *optName);

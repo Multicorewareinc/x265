@@ -687,7 +687,7 @@ ret:
                     goto fail;
                 }
                 else
-                    m_cliopt.totalbytes += m_cliopt.output->writeHeaders(p_nal, nal);
+                    m_cliopt.output->writeHeaders(p_nal, nal);
             }
 
             for (int view = 0; view < m_param->numViews - !!m_param->format; view++)
@@ -1056,7 +1056,7 @@ ret:
                     }
                     if (nal)
                     {
-                        m_cliopt.totalbytes += m_cliopt.output->writeFrame(p_nal, nal, pic_out[0]);
+                        m_cliopt.output->writeFrame(p_nal, nal, pic_out[0]);
                         if (pts_queue)
                         {
                             pts_queue->push(-pic_out[0].pts);
@@ -1064,7 +1064,7 @@ ret:
                                 pts_queue->pop();
                         }
                     }
-                    m_cliopt.printStatus(outFrameCount);
+                    m_cliopt.printStatus(outFrameCount, m_encoder);
                 }
             }
 
@@ -1094,7 +1094,7 @@ ret:
                 }
                 if (nal)
                 {
-                    m_cliopt.totalbytes += m_cliopt.output->writeFrame(p_nal, nal, pic_out[0]);
+                    m_cliopt.output->writeFrame(p_nal, nal, pic_out[0]);
                     if (pts_queue)
                     {
                         pts_queue->push(-pic_out[0].pts);
@@ -1103,7 +1103,7 @@ ret:
                     }
                 }
 
-                m_cliopt.printStatus(outFrameCount);
+                m_cliopt.printStatus(outFrameCount, m_encoder);
 
                 if (!numEncoded)
                     break;
