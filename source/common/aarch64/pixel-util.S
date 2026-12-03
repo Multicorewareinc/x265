@@ -731,7 +731,7 @@ endfunc
 //    intptr_t trSize,       // x2
 //    uint16_t *absCoeff,    // x3
 //    uint8_t *tabSigCtx,    // x4
-//    uint16_t scanFlagMask, // x5
+//    uint32_t scanFlagMask, // x5
 //    uint8_t *baseCtx,      // x6
 //    int offset,            // x7
 //    int scanPosSigOff,     // sp
@@ -811,7 +811,7 @@ function PFX(costCoeffNxN_neon)
     fmov            w14, s1               // x14 = ctxSig
     uxtb            w14, w14
     ubfx            w11, w5, #0, #1       // x11 = sig
-    lsr             x5, x5, #1
+    lsr             w5, w5, #1
     add             x4, x4, x11           // numNonZero += sig
     ext             v1.16b, v1.16b, v31.16b, #1
     ext             v2.16b, v2.16b, v3.16b, #2
@@ -834,8 +834,7 @@ function PFX(costCoeffNxN_neon)
     add             x4, x4, x15
     str             h2, [x13]              // absCoeff[numNonZero] = tmpCoeff[blkPos]
 
-    ldr             x9, [sp, #STACK_ARG_OFFSET(1)]           // subPosBase
-    uxth            w9, w9
+    ldr             w9, [sp, #STACK_ARG_OFFSET(1)]           // subPosBase
     cmp             w9, #0
     cset            x2, eq
     add             x4, x4, x2
