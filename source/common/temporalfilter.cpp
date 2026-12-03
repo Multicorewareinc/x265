@@ -37,6 +37,7 @@
 #define MCSTF_NOT_FOUND_FACTOR 128
 
 #define MCSTF_NOTFOUND_MV_SPREAD 40.0
+#define MCSTF_MV_AT_REACH_PCT 20
 
     using namespace X265_NS;
 
@@ -475,6 +476,7 @@ TemporalFilter::TemporalFilter()
     m_sigmaZeroPoint = 10.0;
     m_overallStrength = 0.95;
     m_notFoundSsd = 0;
+    memset(m_refUntracked, 0, sizeof(m_refUntracked));
     m_metld = NULL;
     m_blockVariance = NULL;
     m_blockVarStride = 0;
@@ -689,8 +691,10 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
                     const int cntD = 2 * cntV - blkSize - blkSize;
                     refPicInfo->noise[(by / blkSize) * refPicInfo->mvsStride + (bx / blkSize)] =
                         (int)round((15.0 * cntD / cntV * iVariance + 5.0) / (iDiffsum + 5.0));
-                    minError = X265_MIN(minError,
-                        (double)refPicInfo->error[(by / blkSize) * refPicInfo->mvsStride + (bx / blkSize)]);
+                    /* an unused reference must not scale the weights of the others */
+                    if (!m_refUntracked[i]) 
+                        minError = X265_MIN( minError, +(double)refPicInfo->error[(by / blkSize) * refPicInfo->mvsStride + (bx / blkSize)]);
+                    ;
                 }
 
                 // Step 2: pre-compute vww / vsw (block-level)
@@ -739,6 +743,8 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
                     const int ssdIdx = ((by << csy) / 8) * refPicInfo->mvsStride + ((bx << csx) / 8);
                     if (m_notFoundSsd && refPicInfo->ssd[ssdIdx] > m_notFoundSsd && mvSpread > MCSTF_NOTFOUND_MV_SPREAD)
                         ww = 0;
+                    if (m_refUntracked[i])
+                        ww = 0;
                     vww[i] = weightScaling * s_refStrengths[refStrengthRow][index] * ww;
                     vsw[i] = 2 * sw * sigmaSq;
                 }
@@ -775,7 +781,8 @@ void TemporalFilter::computeNotFoundThreshold(Frame* frame, TemporalFilterRefPic
         {
             int best = INT_MAX;
             for (int i = 0; i < numRef; i++)
-                best = X265_MIN(best, mcstfRefList[i].ssd[by * stride + bx]);
+                if (!m_refUntracked[i])
+                    best = X265_MIN(best, mcstfRefList[i].ssd[by * stride + bx]);
             bestSsd.push_back(best);
         }
     }
@@ -794,6 +801,39 @@ void TemporalFilter::computeNotFoundThreshold(Frame* frame, TemporalFilterRefPic
     m_notFoundSsd = X265_MAX(MCSTF_NOT_FOUND_FACTOR * matchSsd, floorSsd);
 }
 
+ /* Marks the references whose motion search ran out of reach over much of the frame. When motion
+  * is beyond the reach, the search cannot find the content and settles on whichever position
+  * inside its window matches best: the MVs scatter, and a large share of them sits at the reach.
+  * On trackable motion almost none does. The per-block not-found test misses this case, since the
+  * percentile it is measured against is then itself a mismatch. */
+int TemporalFilter::markUntrackedRefs(Frame *frame, TemporalFilterRefPicInfo *mcstfRefList, int numRef)
+{
+    const int blkSize = 8; /* the luma block of motionEstimationLumaDoubleRes */
+    const int blocksX = frame->m_fencPic->m_picWidth / blkSize;
+    const int blocksY = frame->m_fencPic->m_picHeight / blkSize;
+    const int atReach = m_metld->searchReach() - m_metld->m_motionVectorFactor; /* within one pel of it */
+    int numTracked = 0;
+    for (int i = 0; i < numRef; i++)
+    {
+        const TemporalFilterRefPicInfo &ref = mcstfRefList[i];
+        int count = 0;
+        for (int by = 0; by < blocksY; by++)
+        {
+            for (int bx = 0; bx < blocksX; bx++)
+            {
+                const MV &mv = ref.mvs[by * ref.mvsStride + bx];
+                count += abs(mv.x) >= atReach || abs(mv.y) >= atReach;
+            }
+        }
+        m_refUntracked[i] = count * 100 > blocksX * blocksY * MCSTF_MV_AT_REACH_PCT;
+        if (m_refUntracked[i])
+            x265_log(frame->m_param, X265_LOG_DEBUG, "MCSTF: POC %d reference %+d not used, %.1f%% of MVs at the search reach\n", frame->m_poc, ref.origOffset, 100.0 * count / (blocksX * blocksY));
+        else
+            numTracked++;
+    }
+    return numTracked;
+}
+
 //  Splits the frame into 64-row blocks, dispatches jobs to the threadpool via BilateralFilterGroup, then returns.
 void TemporalFilter::bilateralFilter(Frame* curFrame, TemporalFilterRefPicInfo* mcstfRefList, PicYuv** compensatedPics, ThreadPool* pool)
 {
@@ -803,6 +843,9 @@ void TemporalFilter::bilateralFilter(Frame* curFrame, TemporalFilterRefPicInfo* 
     const int numBlockRows = (frameHeight + rowSize - 1) / rowSize;
 
     if (numRef == 0)
+        return;
+
+    if (!markUntrackedRefs(curFrame, mcstfRefList, numRef)) 
         return;
 
     computeNotFoundThreshold(curFrame, mcstfRefList, numRef);
@@ -1046,7 +1089,7 @@ void MotionEstimatorTLD::motionEstimationLumaDoubleRes(MV *mvs, uint32_t mvStrid
             }
 
             prevBest = best;
-            const int doubleRange = 3;
+            const int doubleRange = s_fracSearchRange;
             leastError = mcstfPrim.motionSearchLumaFrac(orig->m_picOrg[0], orig->m_stride, buffer->m_picOrg[0], orig->m_stride,
                 blockX, blockY, prevBest.x, prevBest.y, doubleRange, blockSize, leastError, m_bitDepth, &best);
 
