@@ -609,7 +609,7 @@ endfunc
 //     const int trSize)          // x7
 function PFX(scanPosLast_neon)
     // Convert unit of trSize stride from elements (int16) to bytes.
-    add             x7, x7, x7
+    lsl             w7, w7, #1
 
     // Load scan table and convert to bytes.
     ldp             q0, q1, [x6]
