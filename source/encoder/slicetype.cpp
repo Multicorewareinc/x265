@@ -4736,7 +4736,7 @@ void CostEstimateGroup::processTasks(int workerThreadID)
                         m_metld.computeBlockVariance(curFrame->m_fencPic, curFrame->m_mcstf->m_blockVariance, curFrame->m_mcstf->m_blockVarStride, e.blockRow, rowSize);
                 }
                 else if (e.MElevel == 3)
-                    m_metld.motionEstimationLumaDoubleRes(ref->mvs, ref->mvsStride, curFrame->m_fencPic, ref->picBuffer, ref->mvs2, ref->mvsStride2, 1, ref->error, e.blockRow, rowSize,
+                    m_metld.motionEstimationLumaDoubleRes(ref->mvs, ref->mvsStride, curFrame->m_fencPic, ref->picBuffer, ref->mvs2, ref->mvsStride2, 1, ref->error, ref->ssd, e.blockRow, rowSize,
                         curFrame->m_mcstf->m_blockVariance, curFrame->m_mcstf->m_blockVarStride);
             }
             else
