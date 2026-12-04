@@ -4464,6 +4464,9 @@ void Encoder::configure(x265_param *p)
         p->bSelectiveMCSTF = 0;
     }
 
+    if (p->bEnableTemporalFilter)
+        x265_log(p, X265_LOG_INFO, "MCSTF temporal pre-filter enabled (alters source before encoding); use --no-mcstf to disable\n");
+
     if ((p->bEnableTemporalSubLayers > 2) && !p->bframes)
     {
         x265_log(p, X265_LOG_WARNING, "B frames not enabled, temporal sublayer disabled\n");
