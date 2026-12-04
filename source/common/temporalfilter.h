@@ -140,13 +140,20 @@ namespace X265_NS {
         int m_searchRange;
         int m_blockSize;
 
+        /* 1/16-pel refinement window of motionEstimationLumaDoubleRes */
+        static const int s_fracSearchRange = 3;
+        /* Largest MV component, in 1/16 pel at full resolution, the hierarchical search can reach:
+        * m_searchRange at 1/4 resolution (x4), refined by m_searchRange at 1/2 (x2) and at full
+        * resolution, then by the fractional refinement (21 3/16 pel). */
+        int searchReach()const{return 7 * m_searchRange * m_motionVectorFactor + s_fracSearchRange;}
+
         void init(const x265_param* param);
 
         void motionEstimationLuma(MV* mvs, uint32_t mvStride, pixel* src, int stride, int height, int width, pixel* buf, int row, const int rowSize,
             const MV* previous = 0, uint32_t prevmvStride = 0, int factor = 1);
 
         void motionEstimationLumaDoubleRes(MV* mvs, uint32_t mvStride, PicYuv* orig, PicYuv* buffer,
-            const MV* previous, uint32_t prevMvStride, int factor, int* minError, int row, const int rowSize,
+            const MV* previous, uint32_t prevMvStride, int factor, int* minError, int* rawSsd, int row, const int rowSize,
             const double* blockVariance, uint32_t varStride);
 
         /* variance of every motionEstimationLumaDoubleRes block of the rows it searches for (row, rowSize);
@@ -181,6 +188,7 @@ namespace X265_NS {
         uint32_t   mvsStride2;
         int*       error;
         int*       noise;
+        int*       ssd;     /* luma SSD of each 8x8 block at its final motion vector (before the error normalization) */
         int        poc;
         pixel*     lowres;
         pixel*     lowerRes;
@@ -227,6 +235,20 @@ namespace X265_NS {
 
         double*  m_blockVariance;   /* source block variances shared by the per-reference ME jobs */
         uint32_t m_blockVarStride;
+
+        /* A reference block whose luma SSD exceeds this is treated as "content not found": motion
+         * search found nothing that matches current block. Such references get no
+         * weight, and a block with no found reference is left unfiltered. */
+        int64_t  m_notFoundSsd;
+
+        void computeNotFoundThreshold(Frame* frame, TemporalFilterRefPicInfo* mcstfRefList, int numRef);
+
+        /* A reference for which motion search ran out of reach over the frame (motion
+         * faster than the search can follow, or a scene cut in between): its MVs pile up at the
+         * search reach and its blocks match unrelated content, so it is not blended at all. Set
+         * per frame by markUntrackedRefs(), which returns the number of references still used. */
+        bool m_refUntracked[MCSTF_MAX_REFS];
+        int markUntrackedRefs(Frame *frame, TemporalFilterRefPicInfo *mcstfRefList, int numRef);
 
         /* the block grid of mvs, noise and error: 8x8 luma blocks, or the 4x4 chroma blocks of
          * the bilateral filter, whichever plane has more */
