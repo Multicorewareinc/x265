@@ -3272,6 +3272,14 @@ void Lookahead::slicetypeAnalyse(Lowres **frames, bool bKeyframe)
             keylimit = chunkEnd;
     }
 
+    /* Stop planning before the chunk start or end frame, so that frame can become a keyframe */
+    if (keylimit < m_param->keyframeMax)
+    {
+        int chunkFrameCnt = X265_MAX(0, keylimit + m_lastKeyframeNum - frames[0]->frameNum - 1);
+        keyIntFrameCnt = X265_MIN(keyIntFrameCnt, chunkFrameCnt);
+        keyIntFrameCntExtended = X265_MIN(keyIntFrameCntExtended, chunkFrameCnt + m_param->gopLookahead);
+    }
+
     if (m_param->gopLookahead && keyIntFrameCnt <= m_param->bframes + 1)
         keyintLimit = keyIntFrameCntExtended;
     else
