@@ -116,10 +116,10 @@ int MotionReference::init(PicYuv* recPic, WeightParam *wp, const x265_param& p)
     return 0;
 }
 
-void MotionReference::applyWeight(uint32_t finishedRows, uint32_t maxNumRows, uint32_t maxNumRowsInSlice, uint32_t sliceId)
+void MotionReference::applyWeight(uint32_t finishedRows, uint32_t sliceStartRow, uint32_t sliceEndRow, uint32_t sliceId)
 {
-    const uint32_t numWeightedRows = numSliceWeightedRows[sliceId];
-    finishedRows = X265_MIN(finishedRows, maxNumRowsInSlice);
+    const uint32_t numWeightedRows = sliceStartRow + numSliceWeightedRows[sliceId];
+    finishedRows = X265_MIN(finishedRows, sliceEndRow);
     if (numWeightedRows >= finishedRows)
         return;
 
@@ -127,15 +127,9 @@ void MotionReference::applyWeight(uint32_t finishedRows, uint32_t maxNumRows, ui
     int marginY = reconPic->m_lumaMarginY;
     intptr_t stride = reconPic->m_stride;
     int width   = reconPic->m_picWidth;
-    int height  = (finishedRows - numWeightedRows) * reconPic->m_param->maxCUSize;
-    /* the last row may be partial height */
-    if (finishedRows == maxNumRows - 1)
-    {
-        const int leftRows = (reconPic->m_picHeight & (reconPic->m_param->maxCUSize - 1));
-
-        height += leftRows ? leftRows : reconPic->m_param->maxCUSize;
-    }
     int cuHeight = reconPic->m_param->maxCUSize;
+    int height = X265_MIN(finishedRows * cuHeight, (uint32_t)reconPic->m_picHeight) - numWeightedRows * cuHeight;
+    bool lastRow = finishedRows * cuHeight >= (uint32_t)reconPic->m_picHeight;
 
     for (int c = 0; c < numInterpPlanes; c++)
     {
@@ -171,7 +165,7 @@ void MotionReference::applyWeight(uint32_t finishedRows, uint32_t maxNumRows, ui
         }
 
         // Extending Bottom
-        if (finishedRows == maxNumRows - 1)
+        if (lastRow)
         {
             int picHeight = reconPic->m_picHeight;
             if (c) picHeight >>= reconPic->m_vChromaShift;
@@ -181,5 +175,5 @@ void MotionReference::applyWeight(uint32_t finishedRows, uint32_t maxNumRows, ui
         }
     }
 
-    numSliceWeightedRows[sliceId] = finishedRows;
+    numSliceWeightedRows[sliceId] = finishedRows - sliceStartRow;
 }

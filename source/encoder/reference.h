@@ -42,7 +42,7 @@ public:
     MotionReference();
     ~MotionReference();
     int  init(PicYuv*, WeightParam* wp, const x265_param& p);
-    void applyWeight(uint32_t finishedRows, uint32_t maxNumRows, uint32_t maxNumRowsInSlice, uint32_t sliceId);
+    void applyWeight(uint32_t finishedRows, uint32_t sliceStartRow, uint32_t sliceEndRow, uint32_t sliceId);
 
     pixel*      weightBuffer[3];
     int         numInterpPlanes;
