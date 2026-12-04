@@ -28,6 +28,12 @@
 #include "x265cli.h"
 #include "svt.h"
 
+#include <cmath>
+#include <climits>
+
+/* --keyint with --vfr-file when unspecified: x265's 250 frames at a nominal 25 fps */
+#define VFR_DEFAULT_KEYINT_SECS 10.0
+
 #define START_CODE 0x00000001
 #define START_CODE_BYTES 4
 
@@ -180,8 +186,8 @@ namespace X265_NS {
         H0("\nSlice decision options:\n");
         H0("   --[no-]open-gop               Enable open-GOP, allows I slices to be non-IDR. Default %s\n", OPT(param->bOpenGOP));
         H0("   --cra-nal                     Force nal type to CRA to all frames except the first frame, works only with keyint 1. Default %s\n", OPT(param->craNal));
-        H0("-I/--keyint <integer>            Max IDR period in clock ticks. -1 for infinite-gop. Default %d\n", param->keyframeMax);
-        H0("-i/--min-keyint <integer>        Scenecuts closer together than this are coded as I, not IDR. Default: auto\n");
+        H0("-I/--keyint <integer|float>(s)     Max IDR period in clock ticks, or in seconds with an 's' suffix (e.g. 2.5s). -1 for infinite-gop. Default %d, %gs with --vfr-file\n", param->keyframeMax, VFR_DEFAULT_KEYINT_SECS);
+        H0("-i/--min-keyint <integer|float>(s) Scenecuts closer together than this are coded as I, not IDR. Ticks, or seconds with an 's' suffix. Default: auto\n");
         H0("   --gop-lookahead <integer>     Extends gop boundary if a scenecut is found within this from keyint boundary. Default 0\n");
         H0("   --no-scenecut                 Disable adaptive I-frame decision\n");
         H0("   --scenecut <integer>          How aggressively to insert extra I-frames. Default %d\n", param->scenecutThreshold);
@@ -566,6 +572,60 @@ namespace X265_NS {
         prevUpdateTime = time;
     }
 
+    /* A duration in seconds: a positive decimal number with an 's' suffix, e.g. "2.5s".
+     * Returns false if str has no 's' suffix: it is then a value for param_parse().
+     * bError is set if the suffix is present but the number is malformed. */
+    static bool parseSeconds(const char* str, double& secs, bool& bError)
+    {
+        const size_t len = strlen(str);
+        if (!len || str[len - 1] != 's')
+            return false;
+
+        /* strtod() also takes leading spaces, hexadecimal, inf and nan: none are wanted */
+        char* end = NULL;
+        const double v = strtod(str, &end);
+        if (isspace((unsigned char)str[0]) || strpbrk(str, "xX") || end != str + len - 1 || !std::isfinite(v) || v <= 0)
+            bError = true;
+        else
+            secs = v;
+        return true;
+    }
+
+    /* Convert keyint and min-keyint given in seconds (if > 0) to the nearest tick of the
+     * param's VUI timescale, which must be final. Returns false on error. */
+    static bool keyintSecondsToTicks(x265_param* param, double keyintSecs, double minKeyintSecs)
+    {
+        for (int k = 0; k < 2; k++)
+        {
+            const double secs = k ? minKeyintSecs : keyintSecs;
+            const char* name = k ? "min-keyint" : "keyint";
+            if (secs <= 0)
+                continue;
+            if (!param->fpsNum || !param->fpsDenom)
+            {
+                x265_log(param, X265_LOG_ERROR, "--%s in seconds requires a frame rate (--fps).\n", name);
+                return false;
+            }
+            const double ticks = secs * param->fpsNum / param->fpsDenom;
+            if (!(ticks < INT_MAX))
+            {
+                x265_log(param, X265_LOG_ERROR, "--%s %gs is too large for the %u/%u timescale.\n", name, secs, param->fpsNum, param->fpsDenom);
+                return false;
+            }
+            /* every frame lasts at least one tick: 1 tick keyint is an all-intra encode */
+            const int value = X265_MAX(1, (int)llround(ticks));
+            if (k)
+                param->keyframeMin = value;
+            else
+            {
+                param->keyframeMax = value;
+                if (value == 1)
+                    x265_log(param, X265_LOG_INFO, "--keyint %gs is one tick at %u/%u: all-intra encode.\n", secs, param->fpsNum, param->fpsDenom);
+            }
+        }
+        return true;
+    }
+
     bool CLIOptions::parseZoneParam(int argc, char **argv, x265_param* globalParam, int zonefileCount)
     {
         bool bError = false;
@@ -696,6 +756,9 @@ namespace X265_NS {
         const char *tune = NULL;
         const char *profile = NULL;
         int svtEnabled = 0;
+        /* --keyint and --min-keyint given in seconds, converted once the VUI timescale is final */
+        double keyintSecs = 0, minKeyintSecs = 0;
+        bool bKeyintGiven = false;
         argCnt = argc;
 
         /* Presets are applied before all other options. */
@@ -906,6 +969,15 @@ namespace X265_NS {
                         x265_log_file(param, X265_LOG_ERROR, "%s zone file not found or error in opening zone file\n", optarg);
                 }
                 OPT("no-zonefile-rc-init") this->param->bNoResetZoneConfig = true;
+                OPT2("keyint", "min-keyint")
+                {
+                    const bool bMax = !strcmp(long_options[long_options_index].name, "keyint");
+                    double& secs = bMax ? keyintSecs : minKeyintSecs;
+                    bKeyintGiven |= bMax;
+                    secs = 0; /* the last occurrence wins, in seconds or in ticks */
+                    if (!parseSeconds(optarg, secs, bError))
+                        bError |= !!api->param_parse(param, long_options[long_options_index].name, optarg);
+                }
                 OPT("fullhelp")
                 {
                     param->logLevel = X265_LOG_FULL;
@@ -1089,6 +1161,15 @@ namespace X265_NS {
             x265_log(param, X265_LOG_ERROR, "Rejected %u/%u timescale for VFR.\n", param->fpsNum, param->fpsDenom);
             return true;
         }
+
+        /* VFR: a keyint in ticks of an arbitrary timebase (1 ms by default) is no sane default.
+         * min-keyint stays auto: the encoder derives it from ticks per second. */
+        if (timeInput && !bKeyintGiven)
+            keyintSecs = VFR_DEFAULT_KEYINT_SECS;
+
+        /* keyint and min-keyint in seconds: to the nearest tick of the final VUI timescale */
+        if (!keyintSecondsToTicks(param, keyintSecs, minKeyintSecs))
+            return true;
 
         if (!param->vui.aspectRatioIdc && info[0].sarWidth && info[0].sarHeight)
             setParamAspectRatio(param, info[0].sarWidth, info[0].sarHeight);

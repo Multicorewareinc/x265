@@ -1585,7 +1585,7 @@ Slice decision options
 
 	Enable open GOP, allow I-slices to be non-IDR. Default enabled
 
-.. option:: --keyint, -I <integer>
+.. option:: --keyint, -I <integer|float>(s)
 
 	Max intra period in clock ticks. A special case of infinite-gop (single
 	keyframe at the beginning of the stream) can be triggered with
@@ -1595,11 +1595,15 @@ Slice decision options
 	A frame is a single clock tick in constant frame rate streams. With
 	:option:`--pic-struct`, :option:`--psfile` or :option:`--frame-dup`, a frame can last up to 3 clock ticks.
 
-.. option:: --min-keyint, -i <integer>
+	The value is inferred to be seconds if it has a 's' suffix, e.g. 10s, 1.5s
+
+.. option:: --min-keyint, -i <integer|float>(s)
 
 	Minimum GOP size, in clock ticks. Scenecuts beyond this interval are coded
 	as new keyframes, while scenecuts closer together are coded as I or P. For
-	fixed keyframe interval, set value to be equal to keyint.
+	fixed keyframe interval, set value to be equal to :option:`--keyint`.
+
+	Akin to keyint, it can also be specified in seconds with a 's' suffix.
 
 	**Range of values:** >=0 (0: auto)
 
@@ -2729,8 +2733,9 @@ VUI fields must be manually specified.
       A framerate is in force from framenum until overriden by a subsequent entry.
       A section's frame rate cannot exceed 300 fps.
 
-    The keyframe interval (:option:`--keyint`) is defined on the bitstream timebase.
-    E.g. for 2-second GOPs with a timebase of 1 millisecond, the keyint must be 2000.
+    The keyframe interval (:option:`--keyint`, :option:`--min-keyint`) is defined on the
+    bitstream timebase. E.g. for 2-second GOPs with a timebase of 1 ms, :option:`--keyint`
+    shall be either 2000 (ticks) or 2s (seconds, with a 's' suffix).
 
 .. option:: --video-signal-type-preset <string>
 
