@@ -41,8 +41,8 @@ class SEIBufferingPeriod;
 struct SPS;
 #define BASE_FRAME_DURATION 0.04
 
-/* exponential decay factor for moving frame rate estimate. */
-#define FPS_AVERAGING_WINDOW 0.5
+/* time constant (seconds) of the exponentially decaying frame rate estimate */
+#define FPS_AVERAGING_WINDOW 0.25
 
 /* Arbitrary limitations as a sanity check. */
 #define MAX_FRAME_DURATION 1.00

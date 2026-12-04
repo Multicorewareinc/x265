@@ -1626,12 +1626,13 @@ int RateControl::rateControlStart(Frame* curFrame, RateControlEntry* rce, Encode
     rce->bPyramidLayer = curFrame->m_bPyramidLayer;
     rce->bPyramidMaxLayer = x265_clip3(1, 5, bPyramidMaxLayer(m_lastMiniGopLen));
 
-    /* Track count of frames and their time with exponential decay. This gives an
-     * average frame rate per second estimate at this encoded frame. It is in coded order:
-     * it can be off with highly VFR input or with long reordering. (timebase * 15) is
-     * responsive without excessive noise. max of 0.5 lags too much at common rates. */
+    /* Track count of frames and their time with exponential decay. The ratio of the two
+     * sums is a duration-weighted (harmonic) frame rate estimate at this encoded frame.
+     * The decay depends on the frame duration only, so the time constant is
+     * FPS_AVERAGING_WINDOW seconds whatever the timebase. It is in coded order: it can
+     * be off with highly VFR input or with long reordering. */
     const double frameSecs = rce->frameDuration * m_timebase;
-    const double decay = exp(-frameSecs / X265_MIN((15 * m_timebase), FPS_AVERAGING_WINDOW));
+    const double decay = exp(-frameSecs / FPS_AVERAGING_WINDOW);
     m_fpsFrameSum = m_fpsFrameSum * decay + 1.0;
     m_fpsTimeSum  = m_fpsTimeSum  * decay + frameSecs;
 
