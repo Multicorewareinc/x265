@@ -3488,7 +3488,7 @@ void Lookahead::slicetypeAnalyse(Lowres **frames, bool bKeyframe)
             for (int j = numFrames; j > 0; --j)
             {
                 int diff = (int)(frames[j]->dispPicCount - m_lastKeyframe) + (int)frames[j]->durationPicCount;
-                if (diff >= m_param->keyframeMax && diff < minDiff)
+                if (diff > m_param->keyframeMax && diff < minDiff)
                 {
                     minDiff = diff;
                     nextIRAP = j;
