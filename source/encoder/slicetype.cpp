@@ -3087,7 +3087,7 @@ void Lookahead::vbvLookahead(Lowres **frames, int numFrames, int keyframe)
                     frames[j]->plannedSatd[frames[j]->indB] = frames[nextNonB]->plannedSatd[idx];
                     frames[j]->plannedType[frames[j]->indB] = frames[nextNonB]->plannedType[idx];
                     frames[j]->plannedBQpCoef[frames[j]->indB] = 0;
-                    frames[j]->plannedCpbDuration[frames[j]->indB++] = frames[nextNonB]->cpbDurationSecs;
+                    frames[j]->plannedCpbDuration[frames[j]->indB++] = frames[nextNonB]->plannedCpbDuration[idx];
                 }
             }
             idx++;
@@ -3178,7 +3178,7 @@ void Lookahead::vbvLookahead(Lowres **frames, int numFrames, int keyframe)
                 frames[j]->plannedSatd[frames[j]->indB] = satdCost;
                 frames[j]->plannedType[frames[j]->indB] = type;
                 frames[j]->plannedBQpCoef[frames[j]->indB] = bQpCoef;
-                frames[j]->plannedCpbDuration[frames[j]->indB++] = frames[nextB]->cpbDurationSecs;
+                frames[j]->plannedCpbDuration[frames[j]->indB++] = frames[i]->cpbDurationSecs;
             }
         }
         prevNonB = curNonB;

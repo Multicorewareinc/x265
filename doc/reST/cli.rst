@@ -1585,7 +1585,7 @@ Slice decision options
 
 	Enable open GOP, allow I-slices to be non-IDR. Default enabled
 
-.. option:: --keyint, -I <integer>
+.. option:: --keyint, -I <integer|float>(s)
 
 	Max intra period in clock ticks. A special case of infinite-gop (single
 	keyframe at the beginning of the stream) can be triggered with
@@ -1595,11 +1595,15 @@ Slice decision options
 	A frame is a single clock tick in constant frame rate streams. With
 	:option:`--pic-struct`, :option:`--psfile` or :option:`--frame-dup`, a frame can last up to 3 clock ticks.
 
-.. option:: --min-keyint, -i <integer>
+	The value is inferred to be seconds if it has a 's' suffix, e.g. 10s, 1.5s
+
+.. option:: --min-keyint, -i <integer|float>(s)
 
 	Minimum GOP size, in clock ticks. Scenecuts beyond this interval are coded
 	as new keyframes, while scenecuts closer together are coded as I or P. For
-	fixed keyframe interval, set value to be equal to keyint.
+	fixed keyframe interval, set value to be equal to :option:`--keyint`.
+
+	Akin to keyint, it can also be specified in seconds with a 's' suffix.
 
 	**Range of values:** >=0 (0: auto)
 
@@ -2691,6 +2695,8 @@ VUI fields must be manually specified.
     Cannot be used concurrently with :option:`--frame-dup`, :option:`--psfile`,
     :option:`--pic-struct`, :option:`--interlace` or :option:`--temporal-layers`.
 
+    **CLI ONLY**
+
 .. option:: --psfile <filename>
 
 	Specify a text file which contains the picture structure for some or all frames.
@@ -2707,6 +2713,29 @@ VUI fields must be manually specified.
 
     Cannot be used concurrently with :option:`--frame-dup`, :option:`--pic-struct`,
     :option:`--interlace`, :option:`--temporal-layers` or :option:`--prepulldown-fps`.
+
+.. option:: --vfr-file <filename>
+
+    Specify a text file with timing information for each frame. Enables VFR encoding.
+
+    The default bitstream timebase is 1 millisecond (1000 fps). Different values
+    can be set via :option:`--fps`, which sets the time unit.
+
+    Two file formats are supported: timestamp v2, or timescale v1:
+    - A timestamp v2 file specifies the presentation timestamp (PTS) of every frame.
+      Its header shall be `# timestamp format v2`. There shall be a line for every
+      frame specifying its PTS in milliseconds, as an integer or a float.
+      The PTS delta across frames shall be equal or larger than the bitstream timebase.
+
+    - A timescale v1 file lists sections and their respective frame rate.
+      Its header shall be `# timescale format v1`. Each line shall specify 2 values:
+      framenum (integer) framerate (integer|fraction). Floats are not supported.
+      A framerate is in force from framenum until overriden by a subsequent entry.
+      A section's frame rate cannot exceed 300 fps.
+
+    The keyframe interval (:option:`--keyint`, :option:`--min-keyint`) is defined on the
+    bitstream timebase. E.g. for 2-second GOPs with a timebase of 1 ms, :option:`--keyint`
+    shall be either 2000 (ticks) or 2s (seconds, with a 's' suffix).
 
 .. option:: --video-signal-type-preset <string>
 

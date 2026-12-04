@@ -438,6 +438,7 @@ RateControl::RateControl(x265_param& p, Encoder *top)
         m_param->rc.vbvMaxBitrate = 0;
     }
     m_isVbv = m_param->rc.vbvMaxBitrate > 0 && m_param->rc.vbvBufferSize > 0;
+    m_isVfr = m_param->rc.bVfrFlag;
     if (m_param->vbvBufferEnd && !m_isVbv)
     {
         x265_log(m_param, X265_LOG_WARNING, "vbv-end requires VBV parameters, ignored\n");
@@ -526,7 +527,7 @@ bool RateControl::initCUTreeSharedMem()
             itemSize += sizeof(uint16_t) * m_ncu;
         }
 
-        int32_t maxFps = int(1.0 / m_timebase + 0.5);
+        int32_t maxFps = m_isVfr ? MAX_FRAME_RATE : int(1.0 / m_timebase + 0.5);
         int32_t itemCnt = X265_MIN(m_param->keyframeMax, maxFps);
         itemCnt *= GOP_CNT_CU_TREE;
 
@@ -1042,6 +1043,10 @@ void RateControl::skipCUTreeSharedMemRead(int32_t cnt)
 }
 void RateControl::reconfigureRC()
 {
+    if (m_isVfr ^ !!m_param->rc.bVfrFlag)
+        x265_log(m_param, X265_LOG_WARNING, "Cannot switch between CFR and VFR at runtime, ratecontrol remains %s.\n",
+                 (m_isVfr ? "VFR" : "CFR"));
+
     if (m_isVbv)
     {
         m_param->rc.vbvBufferSize = x265_clip3(0, 8000000, m_param->rc.vbvBufferSize);
@@ -1115,6 +1120,10 @@ void RateControl::initHRD(SPS& sps)
     // Init HRD
     HRDInfo* hrd = &sps.vuiParameters.hrdParameters;
     hrd->cbrFlag = m_isCbr && m_param->rc.bStrictCbr;
+
+    /* temporal layers can still advertise a non-fixed pic rate, see codeHrdParameters */
+    hrd->fixedPicRateFlag = !m_isVfr;
+
     if (m_param->reconfigWindowSize) {
         hrd->cbrFlag = 0;
         vbvMaxBitrate = m_param->decoderVbvMaxRate * 1000;
@@ -1618,12 +1627,13 @@ int RateControl::rateControlStart(Frame* curFrame, RateControlEntry* rce, Encode
     rce->bPyramidLayer = curFrame->m_bPyramidLayer;
     rce->bPyramidMaxLayer = x265_clip3(1, 5, bPyramidMaxLayer(m_lastMiniGopLen));
 
-    /* Track count of frames and their time with exponential decay. This gives an
-     * average frame rate per second estimate at this encoded frame. It is in coded order:
-     * it can be off with highly VFR input or with long reordering. (timebase * 15) is
-     * responsive without excessive noise. max of 0.5 lags too much at common rates. */
+    /* Track count of frames and their time with exponential decay. The ratio of the two
+     * sums is a duration-weighted (harmonic) frame rate estimate at this encoded frame.
+     * The decay depends on the frame duration only, so the time constant is
+     * FPS_AVERAGING_WINDOW seconds whatever the timebase. It is in coded order: it can
+     * be off with highly VFR input or with long reordering. */
     const double frameSecs = rce->frameDuration * m_timebase;
-    const double decay = exp(-frameSecs / X265_MIN((15 * m_timebase), FPS_AVERAGING_WINDOW));
+    const double decay = exp(-frameSecs / FPS_AVERAGING_WINDOW);
     m_fpsFrameSum = m_fpsFrameSum * decay + 1.0;
     m_fpsTimeSum  = m_fpsTimeSum  * decay + frameSecs;
 
@@ -2261,7 +2271,8 @@ double RateControl::tuneQScaleForGrain(double rcOverflow)
     double lastPqScale = getLastBaseQScale(P_SLICE);
     double q = lastPqScale;
     int curQp = x265_clip3(0, QP_MAX_MAX, int(x265_qScale2qp(lastPqScale) + 0.5));
-    /* use average fps in the last second */
+
+    /* use local FPS estimator */
     const int roundedFps = int((m_fpsFrameSum / m_fpsTimeSum) + 0.5);
     double curBitrate = m_qpToEncodedBits[curQp] * roundedFps;
     int newQp = x265_clip3(0, QP_MAX_MAX, rcOverflow > 1.1 ? curQp + 2 : rcOverflow > 1 ? curQp + 1 : curQp - 1);
@@ -3077,6 +3088,7 @@ double RateControl::clipQscale(Frame* curFrame, RateControlEntry* rce, double q)
                 double bufferFillCur = m_bufferFill - curBits;
                 double targetFill;
                 double totalDuration = rce->cpbDuration * m_timebase;
+                double prevCpbDuration = totalDuration;
                 /* with the B-pyramid each B frame sits its layer's offset above the anchors */
                 const bool bLayered = m_param->bBPyramid == X265_B_PYRAMID_HIERARCHICAL && rce->bPyramidMaxLayer;
                 const double curBRatio = bLayered ? bFrameQscaleRatio(rce) : m_param->rc.pbFactor;
@@ -3091,9 +3103,21 @@ double RateControl::clipQscale(Frame* curFrame, RateControlEntry* rce, double q)
                     if (type == X265_TYPE_AUTO || totalDuration >= 1.0)
                         break;
                     totalDuration += curFrame->m_lowres.plannedCpbDuration[j];
-                    double wantedFrameSize = m_vbvMaxRate * curFrame->m_lowres.plannedCpbDuration[j];
-                    if (bufferFillCur + wantedFrameSize <= m_bufferSize)
-                        bufferFillCur += wantedFrameSize;
+
+                    /* the buffer fills during the previous AU's cpb duration, before frame j is removed.
+                     * in VBR, a full buffer stops the arrival (clamp) */
+                    double wantedFrameSize = m_vbvMaxRate * prevCpbDuration;
+                    prevCpbDuration = curFrame->m_lowres.plannedCpbDuration[j];
+
+                    /* if the buffer is fully filled, compressing more the prior frames will not
+                     * affect the current frame at all: exit the lookahead. */
+                    if (!m_isCbr && bufferFillCur + wantedFrameSize >= m_bufferSize)
+                    {
+                        bufferFillCur = m_bufferSize;
+                        break;
+                    }
+                    bufferFillCur += wantedFrameSize;
+
                     int64_t satd = curFrame->m_lowres.plannedSatd[j] >> (X265_DEPTH - 8);
                     type = IS_X265_TYPE_I(type) ? I_SLICE : IS_X265_TYPE_B(type) ? B_SLICE : P_SLICE;
                     int predType = getPredictorType(curFrame->m_lowres.plannedType[j], type);
