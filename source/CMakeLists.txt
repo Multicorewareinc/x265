@@ -986,6 +986,30 @@ if(ENABLE_MLCTUPRED)
     find_package(OpenMP)
 endif()
 
+# Declared before the multilib logic below, which reads it to decide whether
+# the 10/12-bit archives should be merged into the static library.
+option(ENABLE_SHARED "Build shared library" ON)
+
+# Build a single library containing the 8-bit, 10-bit and 12-bit encoders,
+# switching bit depths at runtime (see build/linux/multilib.sh). Toolchain
+# settings that CMake cannot infer (e.g. a packaging toolchain's target
+# triplet) can be passed through MULTILIB_CMAKE_ARGS.
+option(ENABLE_MULTILIB "Build a single library containing all supported bit depths" OFF)
+set(MULTILIB_CMAKE_ARGS "" CACHE STRING "Extra CMake arguments for the multilib sub-builds")
+set(MULTILIB_ARCHIVER "" CACHE STRING "Archiver used to merge the multilib static libraries")
+if(ENABLE_MULTILIB)
+    include(cmake/multilib.cmake)
+elseif(X265_MULTILIB_CACHE_OWNED)
+    # ENABLE_MULTILIB was switched back OFF in an existing build tree; drop the
+    # cache entries that the ON configuration force-wrote so the 8-bit library
+    # stops trying to link the (now stale) multilib archives.
+    unset(EXTRA_LIB CACHE)
+    unset(EXTRA_LIB)
+    unset(LINKED_10BIT CACHE)
+    unset(LINKED_12BIT CACHE)
+    unset(X265_MULTILIB_CACHE_OWNED CACHE)
+endif()
+
 add_subdirectory(encoder)
 add_subdirectory(common)
 
@@ -1078,40 +1102,196 @@ if(ASM_OBJS)
     endif()
 endif()
 
+set(_x265_static_target "x265-static")
+if(ENABLE_MULTILIB)
+    # The 8-bit archive is an intermediate input. The user-facing
+    # x265-static target below is an imported target for the merged archive.
+    set(_x265_static_target "${_multilib_raw_static_target}")
+endif()
 if(ENABLE_HDR10_PLUS)
-    add_library(x265-static STATIC $<TARGET_OBJECTS:encoder> $<TARGET_OBJECTS:common> $<TARGET_OBJECTS:dynamicHDR10> ${ASM_OBJS})
+    add_library(${_x265_static_target} STATIC $<TARGET_OBJECTS:encoder> $<TARGET_OBJECTS:common> $<TARGET_OBJECTS:dynamicHDR10> ${ASM_OBJS})
     add_library(hdr10plus-static STATIC $<TARGET_OBJECTS:dynamicHDR10>)
     set_target_properties(hdr10plus-static PROPERTIES OUTPUT_NAME hdr10plus)
 else()
-    add_library(x265-static STATIC $<TARGET_OBJECTS:encoder> $<TARGET_OBJECTS:common> ${ASM_OBJS})
+    add_library(${_x265_static_target} STATIC $<TARGET_OBJECTS:encoder> $<TARGET_OBJECTS:common> ${ASM_OBJS})
 endif()
 if(TARGET x265-asm)
-    add_dependencies(x265-static x265-asm)
+    add_dependencies(${_x265_static_target} x265-asm)
 endif()
-if(NOT MSVC)
+if(ENABLE_MULTILIB)
+    set_target_properties(${_x265_static_target} PROPERTIES OUTPUT_NAME x265-8bit)
+elseif(NOT MSVC)
     set_target_properties(x265-static PROPERTIES OUTPUT_NAME x265)
 endif()
-if(UNIX)
-    target_link_libraries(x265-static Threads::Threads)
+# In the normal multilib configuration the merged archive already has the
+# EXTRA_LIB members. Do not also propagate the original archives to every
+# consumer: linking both copies is redundant and can break MSVC debug links.
+set(_x265_static_interface_libs "")
+if(EXTRA_LIB AND (NOT ENABLE_MULTILIB OR NOT "${EXTRA_LIB}" STREQUAL "${_multilib_extra_lib}"))
+    if(ENABLE_MULTILIB)
+        list(APPEND _x265_static_interface_libs ${EXTRA_LIB})
+    else()
+        target_link_libraries(x265-static ${EXTRA_LIB})
+    endif()
 endif()
-if(EXTRA_LIB)
-    target_link_libraries(x265-static ${EXTRA_LIB})
+if(ENABLE_MULTILIB)
+    # Merge the 8-bit archive and both bit-depth sub-archives into the final
+    # archive without adding an anchor object to it. Single-config generators
+    # get a normal OUTPUT rule. Multi-config generators cannot use $<CONFIG>
+    # in OUTPUT with CMake 3.10, so their merge target is scheduled every time
+    # and x265-merge.cmake skips the work when the output is already current.
+    if(NOT _multilib_generator_is_multi_config)
+        add_custom_command(
+            OUTPUT "${_multilib_final_archive}"
+            COMMAND "${CMAKE_COMMAND}"
+                "-DOUTPUT=${_multilib_final_archive}"
+                "-DINPUT1=${_multilib_raw_archive}"
+                "-DINPUT2=${CMAKE_CURRENT_BINARY_DIR}/multilib/10bit/${_multilib_archive_subdir}${_multilib_archive_name}"
+                "-DINPUT3=${CMAKE_CURRENT_BINARY_DIR}/multilib/12bit/${_multilib_archive_subdir}${_multilib_archive_name}"
+                "-DARCHIVER=${_multilib_archiver}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/x265-merge.cmake"
+            DEPENDS "${_multilib_raw_archive}"
+                    "${CMAKE_CURRENT_BINARY_DIR}/multilib/10bit/${_multilib_archive_subdir}${_multilib_archive_name}"
+                    "${CMAKE_CURRENT_BINARY_DIR}/multilib/12bit/${_multilib_archive_subdir}${_multilib_archive_name}"
+                    "${_multilib_merge_stamp}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/x265-merge.cmake"
+            VERBATIM)
+        add_custom_target(x265-multilib-merged ALL DEPENDS "${_multilib_final_archive}")
+    else()
+        # Ninja Multi-Config needs a concrete rule for the archive named by the
+        # imported target's per-config location. Generator expressions are not
+        # allowed in BYPRODUCTS on the project's minimum CMake version, so list
+        # every configuration explicitly.
+        set(_multilib_merged_byproducts "")
+        foreach(_multilib_config IN LISTS CMAKE_CONFIGURATION_TYPES)
+            list(APPEND _multilib_merged_byproducts
+                "${CMAKE_CURRENT_BINARY_DIR}/${_multilib_config}/${_multilib_archive_name}")
+        endforeach()
+        add_custom_target(x265-multilib-merged ALL
+            BYPRODUCTS ${_multilib_merged_byproducts}
+            COMMAND "${CMAKE_COMMAND}"
+                "-DSKIP_UP_TO_DATE=ON"
+                "-DSTAMP=${_multilib_merge_stamp}"
+                "-DOUTPUT=${_multilib_final_archive}"
+                "-DINPUT1=${_multilib_raw_archive}"
+                "-DINPUT2=${CMAKE_CURRENT_BINARY_DIR}/multilib/10bit/${_multilib_archive_subdir}${_multilib_archive_name}"
+                "-DINPUT3=${CMAKE_CURRENT_BINARY_DIR}/multilib/12bit/${_multilib_archive_subdir}${_multilib_archive_name}"
+                "-DARCHIVER=${_multilib_archiver}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/x265-merge.cmake"
+            DEPENDS "${_x265_static_target}"
+                    x265-multilib-10bit
+                    x265-multilib-12bit
+                    "${_multilib_merge_stamp}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/x265-merge.cmake"
+            COMMENT "Merging the x265 multilib static library"
+            VERBATIM)
+    endif()
+    add_dependencies(x265-multilib-merged
+        "${_x265_static_target}" x265-multilib-10bit x265-multilib-12bit)
+
+    # Keep the upstream x265-static target name linkable in multilib builds.
+    # Projects that consume x265 through add_subdirectory() expect to link
+    # x265-static, so it must be an imported library rather than a UTILITY
+    # target. x265-multilib-static remains as the multilib-specific alias.
+    foreach(_multilib_imported_target IN ITEMS x265-multilib-static x265-static)
+        add_library(${_multilib_imported_target} STATIC IMPORTED GLOBAL)
+        if(_multilib_generator_is_multi_config)
+            foreach(_multilib_config IN LISTS CMAKE_CONFIGURATION_TYPES)
+                string(TOUPPER "${_multilib_config}" _multilib_config_upper)
+                set_target_properties(${_multilib_imported_target} PROPERTIES
+                    IMPORTED_LOCATION_${_multilib_config_upper}
+                    "${CMAKE_CURRENT_BINARY_DIR}/${_multilib_config}/${_multilib_archive_name}")
+            endforeach()
+            set_target_properties(${_multilib_imported_target} PROPERTIES
+                IMPORTED_CONFIGURATIONS "${CMAKE_CONFIGURATION_TYPES}")
+        else()
+            set_target_properties(${_multilib_imported_target} PROPERTIES
+                IMPORTED_LOCATION "${_multilib_final_archive}")
+        endif()
+        # Consumers that link the imported target also wait for its generating
+        # target; add_dependencies follows this dependency transitively.
+        add_dependencies(${_multilib_imported_target} x265-multilib-merged)
+    endforeach()
+    # install(FILES) has no build dependency. An installed INTERFACE target has
+    # no artifact, but gives the IDE INSTALL utility project a real target that
+    # transitively depends on the merge step.
+    add_library(x265-multilib-install INTERFACE)
+    add_dependencies(x265-multilib-install x265-multilib-merged)
+    # x265-static is now an imported target and has no build rule of its own.
+    # Keep an explicit build entry point for scripts; a normal build already
+    # builds the merged archive through x265-multilib-merged (ALL).
+    add_custom_target(x265-static-archive DEPENDS x265-multilib-merged)
+endif()
+if(ENABLE_MULTILIB)
+    # Make sure the 10/12-bit sub-builds are done before the 8-bit archive is
+    # merged, and run them after the 8-bit objects have been compiled (the
+    # bit-depth libraries are also built one after another), like multilib.sh
+    # does: a parallel parent build would otherwise interleave the nested
+    # build logs with the main compile output
+    add_dependencies(${_x265_static_target} x265-multilib-10bit x265-multilib-12bit)
+    foreach(_multilib_objects IN ITEMS encoder common dynamicHDR10 x265-asm)
+        if(TARGET ${_multilib_objects})
+            add_dependencies(x265-multilib-10bit ${_multilib_objects})
+        endif()
+    endforeach()
+endif()
+if(UNIX)
+    if(ENABLE_MULTILIB)
+        list(APPEND _x265_static_interface_libs Threads::Threads)
+    else()
+        target_link_libraries(x265-static Threads::Threads)
+    endif()
 endif()
 if(ENABLE_LIBVMAF)
-    target_link_libraries(x265-static ${VMAF})
+    if(ENABLE_MULTILIB)
+        list(APPEND _x265_static_interface_libs ${VMAF})
+    else()
+        target_link_libraries(x265-static ${VMAF})
+    endif()
 endif()
 if(SVTHEVC_FOUND)
-    target_link_libraries(x265-static ${SVT_HEVC_LIBRARY})
+    if(ENABLE_MULTILIB)
+        list(APPEND _x265_static_interface_libs ${SVT_HEVC_LIBRARY})
+    else()
+        target_link_libraries(x265-static ${SVT_HEVC_LIBRARY})
+    endif()
 endif()
 if(ONNXRuntime_FOUND)
-    target_link_libraries(x265-static ${ONNX_LIBRARY})
+    if(ENABLE_MULTILIB)
+        list(APPEND _x265_static_interface_libs ${ONNX_LIBRARY})
+    else()
+        target_link_libraries(x265-static ${ONNX_LIBRARY})
+    endif()
 endif()
 if(OpenMP_CXX_FOUND)
-    target_link_libraries(x265-static ${OpenMP_CXX_LIBRARIES})
+    if(ENABLE_MULTILIB)
+        list(APPEND _x265_static_interface_libs ${OpenMP_CXX_LIBRARIES})
+    else()
+        target_link_libraries(x265-static ${OpenMP_CXX_LIBRARIES})
+    endif()
 endif()
-install(TARGETS x265-static
-    LIBRARY DESTINATION ${LIB_INSTALL_DIR}
-    ARCHIVE DESTINATION ${LIB_INSTALL_DIR})
+if(ENABLE_MULTILIB AND _x265_static_interface_libs)
+    foreach(_multilib_imported_target IN ITEMS x265-multilib-static x265-static)
+        set_target_properties(${_multilib_imported_target} PROPERTIES
+            INTERFACE_LINK_LIBRARIES "${_x265_static_interface_libs}")
+    endforeach()
+endif()
+if(ENABLE_MULTILIB)
+    install(TARGETS x265-multilib-install LIBRARY DESTINATION ${LIB_INSTALL_DIR})
+    if(_multilib_generator_is_multi_config)
+        foreach(_multilib_config IN LISTS CMAKE_CONFIGURATION_TYPES)
+            install(FILES "${CMAKE_CURRENT_BINARY_DIR}/${_multilib_config}/${_multilib_archive_name}"
+                    DESTINATION ${LIB_INSTALL_DIR}
+                    CONFIGURATIONS ${_multilib_config})
+        endforeach()
+    else()
+        install(FILES "${_multilib_final_archive}" DESTINATION ${LIB_INSTALL_DIR})
+    endif()
+else()
+    install(TARGETS x265-static
+        LIBRARY DESTINATION ${LIB_INSTALL_DIR}
+        ARCHIVE DESTINATION ${LIB_INSTALL_DIR})
+endif()
 
 if(ENABLE_HDR10_PLUS)
     install(TARGETS hdr10plus-static
@@ -1170,7 +1350,6 @@ endif()
 if(NOT (MSVC_IDE OR XCODE))
     add_custom_target(clean-generated COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/clean-generated.cmake)
 endif()
-option(ENABLE_SHARED "Build shared library" ON)
 if(ENABLE_SHARED)
     if(ENABLE_HDR10_PLUS)
         add_library(x265-shared SHARED "${PROJECT_BINARY_DIR}/x265.def" ${ASM_OBJS}
@@ -1191,6 +1370,11 @@ if(ENABLE_SHARED)
     endif()
     if(EXTRA_LIB)
         target_link_libraries(x265-shared ${EXTRA_LIB})
+    endif()
+    if(ENABLE_MULTILIB)
+        # Make sure the 10/12-bit sub-builds are done before linking this
+        # shared library
+        add_dependencies(x265-shared x265-multilib-10bit x265-multilib-12bit)
     endif()
 	 target_link_libraries(x265-shared ${PLATFORM_LIBS})
     if(SVTHEVC_FOUND)
@@ -1317,7 +1501,12 @@ if(ENABLE_CLI)
         if(WIN32 OR NOT ENABLE_SHARED OR INTEL_CXX)
             # The CLI cannot link to the shared library on Windows, it
             # requires internal APIs not exported from the DLL
-            target_link_libraries(cli x265-static ${PLATFORM_LIBS})
+            if(ENABLE_MULTILIB)
+                target_link_libraries(cli x265-static ${PLATFORM_LIBS})
+                add_dependencies(cli x265-multilib-merged)
+            else()
+                target_link_libraries(cli x265-static ${PLATFORM_LIBS})
+            endif()
         else()
             target_link_libraries(cli x265-shared ${PLATFORM_LIBS})
         endif()
