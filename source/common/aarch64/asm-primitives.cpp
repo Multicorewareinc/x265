@@ -597,6 +597,9 @@ void setupSve2Primitives(EncoderPrimitives &p)
 
     // ssim_4x4x2_core
     p.ssim_4x4x2_core = PFX(ssim_4x4x2_core_sve2);
+
+    p.quant = PFX(quant_sve2);
+    p.nquant = PFX(nquant_sve2);
 #endif // !HIGH_BIT_DEPTH
 
     p.dequant_normal = PFX(dequant_normal_sve2);

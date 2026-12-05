@@ -446,7 +446,375 @@ function PFX(dequant_normal_sve2)
 
 endfunc
 
-// void ssim_4x4x2_core(const pixel* pix1, intptr_t stride1, const pixel* pix2, intptr_t stride2, int sums[2][4])
+function PFX(quant_sve2)
+    cmp             w4, #16
+    b.ge            .quant_sve2_fast
+.quant_sve2_compatible:
+    mov             w10, #0
+    lsr             w6, w6, #2
+    cbz             w6, .quant_sve2_done
+    neg             w9, w4
+    dup             v16.4s, w9
+    add             w9, w9, #8
+    dup             v17.4s, w9
+    dup             v18.4s, w5
+    mov             w9, #1
+    lsl             w9, w9, w4
+    dup             v19.4s, w9
+.Loop_quant_sve2:
+    ldr             d0, [x0], #8
+    ldr             q1, [x1], #16
+    sshll           v2.4s, v0.4h, #0
+    abs             v3.4s, v2.4s
+    mul             v3.4s, v3.4s, v1.4s
+    add             v4.4s, v3.4s, v18.4s
+    sshl            v4.4s, v4.4s, v16.4s
+    cmeq            v5.4s, v4.4s, #0
+    mvn             v5.16b, v5.16b
+    ushr            v5.4s, v5.4s, #31
+    addv            s5, v5.4s
+    fmov            w11, s5
+    add             w10, w10, w11
+    mls             v3.4s, v4.4s, v19.4s
+    sshl            v3.4s, v3.4s, v17.4s
+    str             q3, [x2], #16
+    sshr            v2.4s, v2.4s, #31
+    eor             v4.16b, v4.16b, v2.16b
+    sub             v4.4s, v4.4s, v2.4s
+    sqxtn           v4.4h, v4.4s
+    str             d4, [x3], #8
+    subs            w6, w6, #1
+    b.ne            .Loop_quant_sve2
+.quant_sve2_done:
+    mov             w0, w10
+    ret
+
+.quant_sve2_fast:
+    mov             w9, #1
+    lsl             w9, w9, w4
+    mov             z0.s, w9
+    neg             w10, w4
+    dup             v1.4s, w10
+    add             w11, w10, #8
+    dup             v2.4s, w11
+    mov             z3.s, w5
+    movi            v31.2d, #0
+
+    mov             x10, #0
+
+    stp             d10, d11, [sp, #-32]!
+    stp             d12, d13, [sp, #16]
+    ptrue           p0.h, vl8
+    lsr             w8, w6, #5
+    and             w7, w6, #31
+    cbz             w8, 1f
+
+.Loop_quant_sve2_32:
+    ld1             {v18.8h, v19.8h}, [x0], #32
+    ld1             {v20.4s, v21.4s, v22.4s, v23.4s}, [x1], #64
+    ld1             {v4.8h, v5.8h}, [x0], #32
+    ld1             {v10.4s, v11.4s, v12.4s, v13.4s}, [x1], #64
+
+    sabdl           v6.4s,  v18.4h, v31.4h
+    sabdl2          v7.4s,  v18.8h, v31.8h
+    sabdl           v16.4s, v19.4h, v31.4h
+    sabdl2          v17.4s, v19.8h, v31.8h
+    sabdl           v24.4s, v4.4h,  v31.4h
+    sabdl2          v25.4s, v4.8h,  v31.8h
+    sabdl           v26.4s, v5.4h,  v31.4h
+    sabdl2          v27.4s, v5.8h,  v31.8h
+
+    mul             v6.4s,  v6.4s,  v20.4s
+    mul             v7.4s,  v7.4s,  v21.4s
+    mul             v16.4s, v16.4s, v22.4s
+    mul             v17.4s, v17.4s, v23.4s
+    add             v20.4s, v6.4s,  v3.4s
+    add             v21.4s, v7.4s,  v3.4s
+    mul             v24.4s, v24.4s, v10.4s
+    mul             v25.4s, v25.4s, v11.4s
+    add             v22.4s, v16.4s, v3.4s
+    add             v23.4s, v17.4s, v3.4s
+    mul             v26.4s, v26.4s, v12.4s
+    mul             v27.4s, v27.4s, v13.4s
+    add             v10.4s, v24.4s, v3.4s
+    add             v11.4s, v25.4s, v3.4s
+    sshl            v20.4s, v20.4s, v1.4s
+    sshl            v21.4s, v21.4s, v1.4s
+    add             v12.4s, v26.4s, v3.4s
+    add             v13.4s, v27.4s, v3.4s
+    sshl            v22.4s, v22.4s, v1.4s
+    sshl            v23.4s, v23.4s, v1.4s
+    sshl            v10.4s, v10.4s, v1.4s
+    sshl            v11.4s, v11.4s, v1.4s
+    mls             v6.4s,  v20.4s, v0.4s
+    mls             v7.4s,  v21.4s, v0.4s
+    sshl            v12.4s, v12.4s, v1.4s
+    sshl            v13.4s, v13.4s, v1.4s
+    mls             v16.4s, v22.4s, v0.4s
+    mls             v17.4s, v23.4s, v0.4s
+    mls             v24.4s, v10.4s, v0.4s
+    mls             v25.4s, v11.4s, v0.4s
+    sshl            v6.4s,  v6.4s,  v2.4s
+    sshl            v7.4s,  v7.4s,  v2.4s
+    mls             v26.4s, v12.4s, v0.4s
+    mls             v27.4s, v13.4s, v0.4s
+    sshl            v16.4s, v16.4s, v2.4s
+    sshl            v17.4s, v17.4s, v2.4s
+    sshl            v24.4s, v24.4s, v2.4s
+    sshl            v25.4s, v25.4s, v2.4s
+    sshl            v26.4s, v26.4s, v2.4s
+    sshl            v27.4s, v27.4s, v2.4s
+
+    st1             {v6.4s, v7.4s}, [x2], #32
+    uzp1            v28.8h, v20.8h, v21.8h
+    st1             {v16.4s, v17.4s}, [x2], #32
+    uzp1            v29.8h, v22.8h, v23.8h
+    cmpne           p1.h, p0/z, z28.h, #0
+    incp            x10, p1.h
+    cmplt           p2.h, p0/z, z18.h, #0
+    sqneg           z28.h, p2/m, z28.h
+    st1             {v24.4s, v25.4s}, [x2], #32
+    cmpne           p1.h, p0/z, z29.h, #0
+    incp            x10, p1.h
+    cmplt           p2.h, p0/z, z19.h, #0
+    sqneg           z29.h, p2/m, z29.h
+    uzp1            v6.8h,  v10.8h, v11.8h
+    uzp1            v7.8h,  v12.8h, v13.8h
+    st1             {v26.4s, v27.4s}, [x2], #32
+    cmpne           p1.h, p0/z, z6.h, #0
+    incp            x10, p1.h
+    cmplt           p2.h, p0/z, z4.h, #0
+    sqneg           z6.h, p2/m, z6.h
+    cmpne           p1.h, p0/z, z7.h, #0
+    incp            x10, p1.h
+    cmplt           p2.h, p0/z, z5.h, #0
+    sqneg           z7.h, p2/m, z7.h
+    st1             {v28.8h, v29.8h}, [x3], #32
+    st1             {v6.8h, v7.8h}, [x3], #32
+
+    subs            w8, w8, #1
+    b.ne            .Loop_quant_sve2_32
+
+1:
+    cbz             w7, 3f
+    ld1             {v18.8h, v19.8h}, [x0], #32
+    ld1             {v20.4s, v21.4s, v22.4s, v23.4s}, [x1], #64
+    sabdl           v6.4s,  v18.4h, v31.4h
+    sabdl2          v7.4s,  v18.8h, v31.8h
+    sabdl           v16.4s, v19.4h, v31.4h
+    sabdl2          v17.4s, v19.8h, v31.8h
+    mul             v6.4s,  v6.4s,  v20.4s
+    mul             v7.4s,  v7.4s,  v21.4s
+    mul             v16.4s, v16.4s, v22.4s
+    mul             v17.4s, v17.4s, v23.4s
+    add             v20.4s, v6.4s,  v3.4s
+    add             v21.4s, v7.4s,  v3.4s
+    add             v22.4s, v16.4s, v3.4s
+    add             v23.4s, v17.4s, v3.4s
+    sshl            v20.4s, v20.4s, v1.4s
+    sshl            v21.4s, v21.4s, v1.4s
+    sshl            v22.4s, v22.4s, v1.4s
+    sshl            v23.4s, v23.4s, v1.4s
+    mls             v6.4s,  v20.4s, v0.4s
+    mls             v7.4s,  v21.4s, v0.4s
+    mls             v16.4s, v22.4s, v0.4s
+    mls             v17.4s, v23.4s, v0.4s
+    sshl            v6.4s,  v6.4s,  v2.4s
+    sshl            v7.4s,  v7.4s,  v2.4s
+    sshl            v16.4s, v16.4s, v2.4s
+    sshl            v17.4s, v17.4s, v2.4s
+    st1             {v6.4s, v7.4s}, [x2], #32
+    st1             {v16.4s, v17.4s}, [x2], #32
+    uzp1            v28.8h, v20.8h, v21.8h
+    uzp1            v29.8h, v22.8h, v23.8h
+    cmpne           p1.h, p0/z, z28.h, #0
+    incp            x10, p1.h
+    cmplt           p2.h, p0/z, z18.h, #0
+    sqneg           z28.h, p2/m, z28.h
+    cmpne           p1.h, p0/z, z29.h, #0
+    incp            x10, p1.h
+    cmplt           p2.h, p0/z, z19.h, #0
+    sqneg           z29.h, p2/m, z29.h
+    st1             {v28.8h, v29.8h}, [x3], #32
+3:
+    mov             w0, w10
+    ldp             d12, d13, [sp, #16]
+    ldp             d10, d11, [sp], #32
+    ret
+endfunc
+
+function PFX(nquant_sve2)
+    cmp             w3, #16
+    b.ge            .nquant_sve2_fast
+.nquant_sve2_compatible:
+    mov             w10, #0
+    lsr             w5, w5, #2
+    cbz             w5, .nquant_sve2_done
+    neg             w9, w3
+    dup             v16.4s, w9
+    dup             v17.4s, w4
+.Loop_nquant_sve2:
+    ldr             d0, [x0], #8
+    ldr             q1, [x1], #16
+    sshll           v2.4s, v0.4h, #0
+    abs             v3.4s, v2.4s
+    mul             v3.4s, v3.4s, v1.4s
+    add             v3.4s, v3.4s, v17.4s
+    sshl            v3.4s, v3.4s, v16.4s
+    cmeq            v4.4s, v3.4s, #0
+    mvn             v4.16b, v4.16b
+    ushr            v4.4s, v4.4s, #31
+    addv            s4, v4.4s
+    fmov            w11, s4
+    add             w10, w10, w11
+    sshr            v2.4s, v2.4s, #31
+    eor             v3.16b, v3.16b, v2.16b
+    sub             v3.4s, v3.4s, v2.4s
+    sqxtn           v3.4h, v3.4s
+    abs             v3.4h, v3.4h
+    str             d3, [x2], #8
+    subs            w5, w5, #1
+    b.ne            .Loop_nquant_sve2
+.nquant_sve2_done:
+    mov             w0, w10
+    ret
+
+.nquant_sve2_fast:
+    neg             w12, w3
+    mov             z0.s, w12
+    mov             z1.s, w4
+    movi            v5.2d, #0
+
+    mov             x10, #0
+
+    stp             d10, d11, [sp, #-48]!
+    stp             d12, d13, [sp, #16]
+    stp             d14, d15, [sp, #32]
+    lsr             w8, w5, #5
+    and             w6, w5, #31
+    ptrue           p0.h, vl8
+    cbz             w8, 1f
+
+.Loop_nquant_sve2_32:
+    ld1             {v16.8h, v17.8h}, [x0], #32
+    ld1             {v18.4s, v19.4s, v20.4s, v21.4s}, [x1], #64
+    ld1             {v2.8h, v3.8h}, [x0], #32
+    ld1             {v10.4s, v11.4s, v12.4s, v13.4s}, [x1], #64
+
+    sabdl           v22.4s, v16.4h, v5.4h
+    sabdl2          v23.4s, v16.8h, v5.8h
+    sabdl           v24.4s, v17.4h, v5.4h
+    sabdl2          v25.4s, v17.8h, v5.8h
+    sabdl           v14.4s, v2.4h,  v5.4h
+    sabdl2          v15.4s, v2.8h,  v5.8h
+    sabdl           v6.4s,  v3.4h,  v5.4h
+    sabdl2          v7.4s,  v3.8h,  v5.8h
+
+    mul             v22.4s, v22.4s, v18.4s
+    mul             v23.4s, v23.4s, v19.4s
+    mul             v24.4s, v24.4s, v20.4s
+    mul             v25.4s, v25.4s, v21.4s
+    mul             v14.4s, v14.4s, v10.4s
+    mul             v15.4s, v15.4s, v11.4s
+    mul             v6.4s,  v6.4s,  v12.4s
+    mul             v7.4s,  v7.4s,  v13.4s
+
+    add             v22.4s, v22.4s, v1.4s
+    add             v23.4s, v23.4s, v1.4s
+    add             v24.4s, v24.4s, v1.4s
+    add             v25.4s, v25.4s, v1.4s
+    add             v14.4s, v14.4s, v1.4s
+    add             v15.4s, v15.4s, v1.4s
+    add             v6.4s,  v6.4s,  v1.4s
+    add             v7.4s,  v7.4s,  v1.4s
+    sshl            v22.4s, v22.4s, v0.4s
+    sshl            v23.4s, v23.4s, v0.4s
+    sshl            v24.4s, v24.4s, v0.4s
+    sshl            v25.4s, v25.4s, v0.4s
+    sshl            v14.4s, v14.4s, v0.4s
+    sshl            v15.4s, v15.4s, v0.4s
+    sshl            v6.4s,  v6.4s,  v0.4s
+    sshl            v7.4s,  v7.4s,  v0.4s
+
+    uzp1            v26.8h, v22.8h, v23.8h
+    uzp1            v27.8h, v24.8h, v25.8h
+    uzp1            v18.8h, v14.8h, v15.8h
+    uzp1            v19.8h, v6.8h,  v7.8h
+
+    cmpne           p1.h, p0/z, z26.h, #0
+    incp            x10, p1.h
+    cmpne           p1.h, p0/z, z27.h, #0
+    incp            x10, p1.h
+    cmpne           p1.h, p0/z, z18.h, #0
+    incp            x10, p1.h
+    cmpne           p1.h, p0/z, z19.h, #0
+    incp            x10, p1.h
+
+    cmlt            v20.8h, v16.8h, #0
+    cmlt            v21.8h, v17.8h, #0
+    cmlt            v10.8h, v2.8h, #0
+    cmlt            v11.8h, v3.8h, #0
+    eor             v26.16b, v26.16b, v20.16b
+    eor             v27.16b, v27.16b, v21.16b
+    eor             v18.16b, v18.16b, v10.16b
+    eor             v19.16b, v19.16b, v11.16b
+    sqsub           v26.8h, v26.8h, v20.8h
+    sqsub           v27.8h, v27.8h, v21.8h
+    sqsub           v18.8h, v18.8h, v10.8h
+    sqsub           v19.8h, v19.8h, v11.8h
+    abs             v26.8h, v26.8h
+    abs             v27.8h, v27.8h
+    abs             v18.8h, v18.8h
+    abs             v19.8h, v19.8h
+    st1             {v26.8h, v27.8h}, [x2], #32
+    st1             {v18.8h, v19.8h}, [x2], #32
+
+    subs            w8, w8, #1
+    b.ne            .Loop_nquant_sve2_32
+
+1:
+    cbz             w6, 3f
+    ld1             {v16.8h, v17.8h}, [x0], #32
+    ld1             {v18.4s, v19.4s, v20.4s, v21.4s}, [x1], #64
+    sabdl           v22.4s, v16.4h, v5.4h
+    sabdl2          v23.4s, v16.8h, v5.8h
+    sabdl           v24.4s, v17.4h, v5.4h
+    sabdl2          v25.4s, v17.8h, v5.8h
+    mul             v22.4s, v22.4s, v18.4s
+    mul             v23.4s, v23.4s, v19.4s
+    mul             v24.4s, v24.4s, v20.4s
+    mul             v25.4s, v25.4s, v21.4s
+    add             v22.4s, v22.4s, v1.4s
+    add             v23.4s, v23.4s, v1.4s
+    add             v24.4s, v24.4s, v1.4s
+    add             v25.4s, v25.4s, v1.4s
+    sshl            v22.4s, v22.4s, v0.4s
+    sshl            v23.4s, v23.4s, v0.4s
+    sshl            v24.4s, v24.4s, v0.4s
+    sshl            v25.4s, v25.4s, v0.4s
+    uzp1            v26.8h, v22.8h, v23.8h
+    uzp1            v27.8h, v24.8h, v25.8h
+    cmpne           p1.h, p0/z, z26.h, #0
+    incp            x10, p1.h
+    cmpne           p1.h, p0/z, z27.h, #0
+    incp            x10, p1.h
+    cmlt            v18.8h, v16.8h, #0
+    cmlt            v19.8h, v17.8h, #0
+    eor             v26.16b, v26.16b, v18.16b
+    eor             v27.16b, v27.16b, v19.16b
+    sqsub           v26.8h, v26.8h, v18.8h
+    sqsub           v27.8h, v27.8h, v19.8h
+    abs             v26.8h, v26.8h
+    abs             v27.8h, v27.8h
+    st1             {v26.8h, v27.8h}, [x2], #32
+3:
+    mov             w0, w10
+    ldp             d14, d15, [sp, #32]
+    ldp             d12, d13, [sp, #16]
+    ldp             d10, d11, [sp], #48
+    ret
+endfunc
+
 function PFX(ssim_4x4x2_core_sve2)
     ptrue           p0.b, vl16
     movi            v30.2d, #0

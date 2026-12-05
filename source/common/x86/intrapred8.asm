@@ -11751,7 +11751,7 @@ INIT_YMM avx2
 .end%10:
 %endmacro
 
-cglobal ang32_mode_3_33_row_0_15
+cglobal_noendbr ang32_mode_3_33_row_0_15
     test        r7d,      r7d
     ; rows 0 to 7
     movu        m0,         [r2 +  1]           ; [32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -11922,7 +11922,7 @@ cglobal intra_pred_ang32_33, 3,8,13
     call ang32_mode_3_33_row_0_15
     RET
 
-cglobal ang32_mode_4_32_row_0_15
+cglobal_noendbr ang32_mode_4_32_row_0_15
     test        r7d,        r7d
     ; rows 0 to 7
     movu        m0,         [r2 +  1]           ; [32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -12060,7 +12060,7 @@ cglobal ang32_mode_4_32_row_0_15
     TRANSPOSE_32x8_AVX2 4, 5, 6, 8, 9, 10, 11, 3, 0, 8
     ret
 
-cglobal ang32_mode_4_32_row_16_31
+cglobal_noendbr ang32_mode_4_32_row_16_31
     test        r7d,      r7d
     ; rows 0 to 7
     movu        m0,         [r2 +  1]           ; [32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -12226,7 +12226,7 @@ cglobal intra_pred_ang32_32, 3,8,13
     call ang32_mode_4_32_row_16_31
     RET
 
-cglobal ang32_mode_5_31_row_0_15
+cglobal_noendbr ang32_mode_5_31_row_0_15
     test        r7d,        r7d
     ; rows 0 to 7
     movu        m0,         [r2 +  1]           ; [32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -12356,7 +12356,7 @@ cglobal ang32_mode_5_31_row_0_15
     TRANSPOSE_32x8_AVX2 4, 5, 6, 8, 9, 10, 11, 2, 0, 8
     ret
 
-cglobal ang32_mode_5_31_row_16_31
+cglobal_noendbr ang32_mode_5_31_row_16_31
     test        r7d,        r7d
     ; rows 0 to 7
     movu        m0,         [r2 +  1]               ; [32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -12515,7 +12515,7 @@ cglobal intra_pred_ang32_31, 3,8,13
     call ang32_mode_5_31_row_16_31
     RET
 
-cglobal ang32_mode_6_30_row_0_15
+cglobal_noendbr ang32_mode_6_30_row_0_15
     test        r7d,        r7d
     ; rows 0 to 7
     movu        m0,         [r2 +  1]           ; [32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -12643,7 +12643,7 @@ cglobal ang32_mode_6_30_row_0_15
     TRANSPOSE_32x8_AVX2 4, 5, 6, 8, 9, 10, 11, 2, 0, 8
     ret
 
-cglobal ang32_mode_6_30_row_16_31
+cglobal_noendbr ang32_mode_6_30_row_16_31
     test        r7d,        r7d
     ; rows 0 to 7
     movu        m0,         [r2 +  1]           ; [32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -12801,7 +12801,7 @@ cglobal intra_pred_ang32_30, 3,8,13
     call ang32_mode_6_30_row_16_31
     RET
 
-cglobal ang32_mode_7_29_row_0_15
+cglobal_noendbr ang32_mode_7_29_row_0_15
     test        r7d,        r7d
     ; rows 0 to 7
     movu        m0,         [r2 +  1]           ; [32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -12925,7 +12925,7 @@ cglobal ang32_mode_7_29_row_0_15
     TRANSPOSE_32x8_AVX2 4, 5, 6, 8, 9, 10, 11, 2, 0, 8
     ret
 
-cglobal ang32_mode_7_29_row_16_31
+cglobal_noendbr ang32_mode_7_29_row_16_31
     test        r7d,        r7d
     ; rows 0 to 7
     movu        m0,         [r2 +  1]           ; [32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -13079,7 +13079,7 @@ cglobal intra_pred_ang32_29, 3,8,13
     call ang32_mode_7_29_row_16_31
     RET
 
-cglobal ang32_mode_8_28_avx2
+cglobal_noendbr ang32_mode_8_28_avx2
     test        r7d,        r7d
     ; rows 0 to 7
     movu        m0,         [r2 +  1]           ; [32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
@@ -20694,7 +20694,7 @@ INIT_YMM avx2
 .end:
 %endmacro
 
-cglobal ang16_mode_3_33
+cglobal_noendbr ang16_mode_3_33
     ; rows 0 to 7
     movu            m0,         [r2 +  1]           ; [32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
     movu            m1,         [r2 +  2]           ; [33 32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2]
@@ -20803,7 +20803,7 @@ cglobal intra_pred_ang16_33, 3, 7, 13
     call ang16_mode_3_33
     RET
 
-cglobal ang16_mode_4_32
+cglobal_noendbr ang16_mode_4_32
     ; rows 0 to 7
     movu            m0,         [r2 +  1]           ; [32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
     movu            m1,         [r2 +  2]           ; [33 32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2]
@@ -20911,7 +20911,7 @@ cglobal intra_pred_ang16_32, 3, 7, 13
     call ang16_mode_4_32
     RET
 
-cglobal ang16_mode_5
+cglobal_noendbr ang16_mode_5
     ; rows 0 to 7
     movu            m0,         [r2 +  1]           ; [32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
     movu            m1,         [r2 +  2]           ; [33 32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2]
@@ -20999,7 +20999,7 @@ cglobal intra_pred_ang16_5, 3, 7, 13
     call ang16_mode_5
     RET
 
-cglobal ang16_mode_6
+cglobal_noendbr ang16_mode_6
     ; rows 0 to 7
     movu            m0,         [r2 +  1]           ; [32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
     movu            m1,         [r2 +  2]           ; [33 32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2]
@@ -21087,7 +21087,7 @@ cglobal intra_pred_ang16_6, 3, 7, 13
     call ang16_mode_6
     RET
 
-cglobal ang16_mode_7
+cglobal_noendbr ang16_mode_7
     ; rows 0 to 7
     movu            m0,         [r2 +  1]           ; [32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
     movu            m1,         [r2 +  2]           ; [33 32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2]
@@ -21173,7 +21173,7 @@ cglobal intra_pred_ang16_7, 3, 7, 13
     call ang16_mode_7
     RET
 
-cglobal ang16_mode_8
+cglobal_noendbr ang16_mode_8
     ; rows 0 to 7
     movu            m0,         [r2 +  1]           ; [32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2  1]
     movu            m1,         [r2 +  2]           ; [33 32 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10  9  8  7  6  5  4  3  2]

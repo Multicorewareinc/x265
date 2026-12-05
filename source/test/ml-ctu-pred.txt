@@ -1,0 +1,25 @@
+# ML CTU partition prediction tests, requires a build with -DENABLE_MLCTUPRED=ON
+# I-frame QP is about 3 below --qp: qp 12 uses the low model, 27/32 the mid model, 42 the high model
+
+# CQP
+washdc_422_ntsc.y4m,--preset faster --keyint 1 --qp 12 -F4 --ml-ctu-pred
+old_town_cross_444_720p50.y4m,--preset fast --ctu 32 --keyint 10 --qp 12 --ml-ctu-pred
+Coastguard-4k.y4m,--preset veryfast --keyint 1 --qp 32 --intra-64x64 --min-cu-size 16 --ml-ctu-pred
+RaceHorses_416x240_30.y4m,--preset slow --keyint 1 --qp 42 --intra-64x64 --ml-ctu-pred
+big_buck_bunny_360p24.y4m,--preset slow --keyint 1 --qp 27 --rskip 2 --cu-lossless --tskip --ml-ctu-pred
+
+# CRF, ABR, VBV, 2-pass, lossless
+RaceHorses_416x240_30_10bit.yuv,--preset veryslow --keyint 1 --crf 18 --ml-ctu-pred
+Kimono1_1920x1080_24_400.yuv,--preset medium --ctu 32 --keyint 1 --crf 28 --aq-mode 3 --ml-ctu-pred
+FourPeople_1280x720_60.y4m,--preset medium --keyint 50 --crf 24 --vbv-maxrate 3000 --vbv-bufsize 3000 --ml-ctu-pred
+ducks_take_off_420_720p50.y4m,--preset fast --keyint 5 --bitrate 2000 --vbv-maxrate 2000 --vbv-bufsize 2000 --hrd --no-cutree --ml-ctu-pred
+KristenAndSara_1280x720_60.y4m,--preset medium --keyint 50 --bitrate 2500 --pass 1 --ml-ctu-pred::--preset medium --keyint 50 --bitrate 2500 --pass 2 --ml-ctu-pred
+big_buck_bunny_360p24.y4m,--preset medium --keyint 1 --lossless --ml-ctu-pred
+
+# threading, slices, field coding
+crowd_run_1080p50.y4m,--preset ultrafast --keyint 1 -F8 --ml-ctu-pred
+Keiba_832x480_30.y4m,--preset fast --keyint 1 -F1 --pools 1 --no-wpp --ml-ctu-pred
+cut_fox_1920x1080_30.yuv,--preset fast --interlace tff --field --slices 4 --keyint 1 --ml-ctu-pred
+
+# analysis save/load
+BasketballDrive_1920x1080_50.y4m,--preset slow --keyint 1 --crf 22 --analysis-save x265_analysis.dat --analysis-save-reuse-level 10 --ml-ctu-pred::--preset slow --keyint 1 --crf 22 --analysis-load x265_analysis.dat --analysis-load-reuse-level 10 --ml-ctu-pred

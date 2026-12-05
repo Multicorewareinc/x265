@@ -2281,8 +2281,13 @@ void Lookahead::slicetypeDecide()
                         frm.frameNum, m_param->maxNumReferences);
                 }
             }
+            /* m_extendGopBoundary is only computed by slicetypeAnalyse(), which a 2nd pass skips.
+             * In a 2nd pass the slice type comes from the 1st pass stats, which already applied
+             * --gop-lookahead, so allow the same extended interval instead of forcing a keyframe. */
+            bool bExtendGop = m_extendGopBoundary ||
+                (m_param->rc.bStatRead && m_param->gopLookahead && frm.sliceType != X265_TYPE_AUTO);
             if (((!m_param->bIntraRefresh || frm.frameNum == 0) && keyintTicksDelta > m_param->keyframeMax &&
-                (!m_extendGopBoundary || keyintTicksDelta > m_param->keyframeMax + m_param->gopLookahead)) ||
+                (!bExtendGop || keyintTicksDelta > m_param->keyframeMax + m_param->gopLookahead)) ||
                 (frm.frameNum == (m_param->chunkStart - 1)) || (frm.frameNum == m_param->chunkEnd))
             {
                 if (frm.sliceType == X265_TYPE_AUTO || frm.sliceType == X265_TYPE_I)

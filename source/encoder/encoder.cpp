@@ -2045,7 +2045,7 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
             if (!m_pocLast)
             {
                 /*One shot allocation of frames in OriginalPictureBuffer*/
-                int numFramesinOPB = X265_MAX(m_param->bframes, m_param->frameNumThreads) + 2;
+                int numFramesinOPB = X265_MAX(X265_MAX(m_param->bframes, m_param->frameNumThreads), 2 * m_param->mcstfFrameRange) + 2;
                 for (int i = 0; i < numFramesinOPB; i++)
                 {
                     Frame* dupFrame = new Frame;
@@ -2629,6 +2629,13 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
                 X265_CHECK(!m_lookahead->m_origPicBuf->m_mcstfOrigPicFreeList.empty(), "Frames not available in Encoded OPB");
 
                 Frame* dupFrame = m_lookahead->m_origPicBuf->m_mcstfOrigPicFreeList.popBackMCSTF();
+                if (!dupFrame)
+                {
+                    x265_log(m_param, X265_LOG_ERROR,
+                             "MCSTF: original picture buffer exhausted (mcstf-ref-range too large for bframes/frame-threads), aborting encode\n");
+                    m_aborted = true;
+                    return -1;
+                }
                 dupFrame->m_fencPic->copyFromFrame(frameEnc[0]->m_fencPic);
                 dupFrame->m_mcstffencPic->copyFromFrame(frameEnc[0]->m_mcstffencPic);
                 dupFrame->m_poc = frameEnc[0]->m_poc;
