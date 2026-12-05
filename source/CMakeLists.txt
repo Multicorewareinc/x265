@@ -1189,31 +1189,38 @@ if(ENABLE_MULTILIB)
     add_dependencies(x265-multilib-merged
         "${_x265_static_target}" x265-multilib-10bit x265-multilib-12bit)
 
-    add_library(x265-multilib-static STATIC IMPORTED GLOBAL)
-    if(_multilib_generator_is_multi_config)
-        foreach(_multilib_config IN LISTS CMAKE_CONFIGURATION_TYPES)
-            string(TOUPPER "${_multilib_config}" _multilib_config_upper)
-            set_target_properties(x265-multilib-static PROPERTIES
-                IMPORTED_LOCATION_${_multilib_config_upper}
-                "${CMAKE_CURRENT_BINARY_DIR}/${_multilib_config}/${_multilib_archive_name}")
-        endforeach()
-        set_target_properties(x265-multilib-static PROPERTIES
-            IMPORTED_CONFIGURATIONS "${CMAKE_CONFIGURATION_TYPES}")
-    else()
-        set_target_properties(x265-multilib-static PROPERTIES
-            IMPORTED_LOCATION "${_multilib_final_archive}")
-    endif()
-    # Consumers that link the imported target also wait for its generating
-    # target; add_dependencies follows this dependency transitively.
-    add_dependencies(x265-multilib-static x265-multilib-merged)
+    # Keep the upstream x265-static target name linkable in multilib builds.
+    # Projects that consume x265 through add_subdirectory() expect to link
+    # x265-static, so it must be an imported library rather than a UTILITY
+    # target. x265-multilib-static remains as the multilib-specific alias.
+    foreach(_multilib_imported_target IN ITEMS x265-multilib-static x265-static)
+        add_library(${_multilib_imported_target} STATIC IMPORTED GLOBAL)
+        if(_multilib_generator_is_multi_config)
+            foreach(_multilib_config IN LISTS CMAKE_CONFIGURATION_TYPES)
+                string(TOUPPER "${_multilib_config}" _multilib_config_upper)
+                set_target_properties(${_multilib_imported_target} PROPERTIES
+                    IMPORTED_LOCATION_${_multilib_config_upper}
+                    "${CMAKE_CURRENT_BINARY_DIR}/${_multilib_config}/${_multilib_archive_name}")
+            endforeach()
+            set_target_properties(${_multilib_imported_target} PROPERTIES
+                IMPORTED_CONFIGURATIONS "${CMAKE_CONFIGURATION_TYPES}")
+        else()
+            set_target_properties(${_multilib_imported_target} PROPERTIES
+                IMPORTED_LOCATION "${_multilib_final_archive}")
+        endif()
+        # Consumers that link the imported target also wait for its generating
+        # target; add_dependencies follows this dependency transitively.
+        add_dependencies(${_multilib_imported_target} x265-multilib-merged)
+    endforeach()
     # install(FILES) has no build dependency. An installed INTERFACE target has
     # no artifact, but gives the IDE INSTALL utility project a real target that
     # transitively depends on the merge step.
     add_library(x265-multilib-install INTERFACE)
     add_dependencies(x265-multilib-install x265-multilib-merged)
-    # Keep x265-static as an explicit build target for build scripts and users.
-    # The imported target cannot serve that role because it has no build rule.
-    add_custom_target(x265-static DEPENDS x265-multilib-merged)
+    # x265-static is now an imported target and has no build rule of its own.
+    # Keep an explicit build entry point for scripts; a normal build already
+    # builds the merged archive through x265-multilib-merged (ALL).
+    add_custom_target(x265-static-archive DEPENDS x265-multilib-merged)
 endif()
 if(ENABLE_MULTILIB)
     # Make sure the 10/12-bit sub-builds are done before the 8-bit archive is
@@ -1264,8 +1271,10 @@ if(OpenMP_CXX_FOUND)
     endif()
 endif()
 if(ENABLE_MULTILIB AND _x265_static_interface_libs)
-    set_target_properties(x265-multilib-static PROPERTIES
-        INTERFACE_LINK_LIBRARIES "${_x265_static_interface_libs}")
+    foreach(_multilib_imported_target IN ITEMS x265-multilib-static x265-static)
+        set_target_properties(${_multilib_imported_target} PROPERTIES
+            INTERFACE_LINK_LIBRARIES "${_x265_static_interface_libs}")
+    endforeach()
 endif()
 if(ENABLE_MULTILIB)
     install(TARGETS x265-multilib-install LIBRARY DESTINATION ${LIB_INSTALL_DIR})
@@ -1493,7 +1502,7 @@ if(ENABLE_CLI)
             # The CLI cannot link to the shared library on Windows, it
             # requires internal APIs not exported from the DLL
             if(ENABLE_MULTILIB)
-                target_link_libraries(cli x265-multilib-static ${PLATFORM_LIBS})
+                target_link_libraries(cli x265-static ${PLATFORM_LIBS})
                 add_dependencies(cli x265-multilib-merged)
             else()
                 target_link_libraries(cli x265-static ${PLATFORM_LIBS})
