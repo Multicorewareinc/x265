@@ -2099,7 +2099,9 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
 
             //TODO: Add subsampling here if required
             inFrame[0]->m_mcstffencPic->copyFromFrame(inFrame[0]->m_fencPic);
+            m_lookahead->m_inputLock.acquire();
             m_lookahead->m_origPicBuf->addPicture(inFrame[0]);
+            m_lookahead->m_inputLock.release();
         }
 
         m_lookahead->addPicture(*inFrame[0], sliceType);
@@ -2352,6 +2354,7 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
 
                 if (m_param->bEnableTemporalFilter)
                 {
+                    m_lookahead->m_inputLock.acquire();
                     Frame* curFrame = m_lookahead->m_origPicBuf->m_mcstfPicList.getPOCMCSTF(outFrame->m_poc);
                     X265_CHECK(curFrame, "Outframe not found in DPB's mcstfPicList");
                     curFrame->m_refPicCnt[0]--;
@@ -2359,6 +2362,7 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
                     curFrame = m_lookahead->m_origPicBuf->m_mcstfOrigPicList.getPOCMCSTF(outFrame->m_poc);
                     X265_CHECK(curFrame, "Outframe not found in OPB's mcstfOrigPicList");
                     curFrame->m_refPicCnt[1]--;
+                    m_lookahead->m_inputLock.release();
                 }
 
                 /* Allow this frame to be recycled if no frame encoders are using it for reference */
@@ -4459,9 +4463,6 @@ void Encoder::configure(x265_param *p)
         p->limitReferences = 0;
     }
 
-    if (p->bSelectiveMCSTF && !p->bEnableTemporalFilter)
-        p->bEnableTemporalFilter = 1;
-
     if ((p->bEnableTemporalFilter) && (p->mcstfFrameRange > p->lookaheadDepth))
     {
         x265_log(p, X265_LOG_WARNING, "MCSTF frame range is greater than lookahead depth. Disabling MCSTF.\n");
@@ -4473,6 +4474,9 @@ void Encoder::configure(x265_param *p)
         x265_log(p, X265_LOG_WARNING, "selective-mcstf requires mcstf to be enabled. Disabling selective-mcstf.\n");
         p->bSelectiveMCSTF = 0;
     }
+
+    if (p->bEnableTemporalFilter)
+        x265_log(p, X265_LOG_INFO, "MCSTF temporal pre-filter enabled (alters source before encoding); use --no-mcstf to disable\n");
 
     if ((p->bEnableTemporalSubLayers > 2) && !p->bframes)
     {
