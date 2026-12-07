@@ -140,12 +140,10 @@ namespace X265_NS {
         int m_searchRange;
         int m_blockSize;
 
-        /* 1/16-pel refinement window of motionEstimationLumaDoubleRes */
-        static const int s_fracSearchRange = 3;
         /* Largest MV component, in 1/16 pel at full resolution, the hierarchical search can reach:
         * m_searchRange at 1/4 resolution (x4), refined by m_searchRange at 1/2 (x2) and at full
         * resolution, then by the fractional refinement (21 3/16 pel). */
-        int searchReach()const{return 7 * m_searchRange * m_motionVectorFactor + s_fracSearchRange;}
+        int searchReach()const{return 7 * m_searchRange * m_motionVectorFactor + MCSTF_FRAC_MAX_RANGE;}
 
         void init(const x265_param* param);
 
@@ -236,9 +234,10 @@ namespace X265_NS {
         double*  m_blockVariance;   /* source block variances shared by the per-reference ME jobs */
         uint32_t m_blockVarStride;
 
-        /* A reference block whose luma SSD exceeds this is treated as "content not found": motion
-         * search found nothing that matches current block. Such references get no
-         * weight, and a block with no found reference is left unfiltered. */
+        /* A reference block is treated as "content not found" when its luma SSD exceeds this AND
+         * its per-block motion is unreliable (cross-reference MV spread above
+         * MCSTF_NOTFOUND_MV_SPREAD). Such a block gets no weight
+         * from that reference, and a block left unfiltered. */
         int64_t  m_notFoundSsd;
 
         void computeNotFoundThreshold(Frame* frame, TemporalFilterRefPicInfo* mcstfRefList, int numRef);

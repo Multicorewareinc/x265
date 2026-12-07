@@ -32,16 +32,19 @@
 #include <algorithm>
 #include <vector>
 
-/* A reference block counts as "content not found" when its SSD exceeds. A genuine matches sit at
- * the frame noise level, unmatched content at 100-10000x it */
+/* "Content not found": a reference block whose luma SSD exceeds
+ * MCSTF_NOT_FOUND_FACTOR x the frame's 25th-percentile best-match SSD
+ * (the noise floor; unmatched content sits far above it). Also requires
+ * the MV-spread test. */
 #define MCSTF_NOT_FOUND_FACTOR 32
 
+/* Min per-ref velocity spread (1/16-pel per frame) for a high-SSD block to count as not found */
 #define MCSTF_NOTFOUND_MV_SPREAD 40.0
 #define MCSTF_MV_AT_REACH_PCT 20
 
 #define MCSTF_REACH_MATCH_RATIO 1.5
 
-    using namespace X265_NS;
+using namespace X265_NS;
 
 namespace X265_NS {
 
@@ -527,12 +530,16 @@ int TemporalFilter::createRefPicInfo(TemporalFilterRefPicInfo* refFrame)
     const uint32_t numBlocks = m_blockGridStride * m_blockGridRows;
     const uint32_t numBlocks16 = (m_sourceWidth / 16) * (m_sourceHeight / 16);
 
+    // cppcheck-suppress cstyleCast
     CHECKED_MALLOC_ZERO(refFrame->mvs, MV, numBlocks);
     refFrame->mvsStride = m_blockGridStride;
+    // cppcheck-suppress cstyleCast
     CHECKED_MALLOC_ZERO(refFrame->mvs0, MV, numBlocks16);
     refFrame->mvsStride0 = m_sourceWidth / 16;
+    // cppcheck-suppress cstyleCast
     CHECKED_MALLOC_ZERO(refFrame->mvs1, MV, numBlocks16);
     refFrame->mvsStride1 = m_sourceWidth / 16;
+    // cppcheck-suppress cstyleCast
     CHECKED_MALLOC_ZERO(refFrame->mvs2, MV, numBlocks16);
     refFrame->mvsStride2 = m_sourceWidth / 16;
 
@@ -645,6 +652,7 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
     const double lumaSigmaSq = (m_QP - m_sigmaZeroPoint) * (m_QP - m_sigmaZeroPoint) * m_sigmaMultiplier;
     const double chromaSigmaSq = 30 * 30;
     PicYuv* orgPic = frame->m_fencPic;
+    const int atReach = m_metld->searchReach() - m_metld->m_motionVectorFactor;
 
     /* only the rows compensated here are read below, so compensatedPics never leak another frame's pixels */
     for (int i = 0; i < numRefs; i++)
@@ -698,8 +706,7 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
                         (int)round((15.0 * cntD / cntV * iVariance + 5.0) / (iDiffsum + 5.0));
                     /* an unused reference must not scale the weights of the others */
                     if (!m_refUntracked[i])
-                        minError = X265_MIN( minError, +(double)refPicInfo->error[(by / blkSize) * refPicInfo->mvsStride + (bx / blkSize)]);
-                    ;
+                        minError = X265_MIN(minError, (double)refPicInfo->error[(by / blkSize) * refPicInfo->mvsStride + (bx / blkSize)]);
                 }
 
                 // Step 2: pre-compute vww / vsw (block-level)
@@ -746,7 +753,17 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
                     ww *= ((minError + 1) / (error + 1));
 
                     const int ssdIdx = ((by << csy) / 8) * refPicInfo->mvsStride + ((bx << csx) / 8);
-                    if (m_notFoundSsd && refPicInfo->ssd[ssdIdx] > m_notFoundSsd && mvSpread > MCSTF_NOTFOUND_MV_SPREAD)
+                    /* with <2 usable references mvSpread fall back to
+                     * reference's own MV pinned at the search reach. */
+                    bool motionUnreliable;
+                    if (vn > 1)
+                        motionUnreliable = mvSpread > MCSTF_NOTFOUND_MV_SPREAD;
+                    else
+                    {
+                        const MV& mv = refPicInfo->mvs[ssdIdx];
+                        motionUnreliable = abs(mv.x) >= atReach || abs(mv.y) >= atReach;
+                    }
+                    if (m_notFoundSsd && refPicInfo->ssd[ssdIdx] > m_notFoundSsd && motionUnreliable)
                         ww = 0;
                     if (m_refUntracked[i])
                         ww = 0;
@@ -1112,7 +1129,7 @@ void MotionEstimatorTLD::motionEstimationLumaDoubleRes(MV *mvs, uint32_t mvStrid
             }
 
             prevBest = best;
-            const int doubleRange = s_fracSearchRange;
+            const int doubleRange = MCSTF_FRAC_MAX_RANGE;
             leastError = mcstfPrim.motionSearchLumaFrac(orig->m_picOrg[0], orig->m_stride, buffer->m_picOrg[0], orig->m_stride,
                 blockX, blockY, prevBest.x, prevBest.y, doubleRange, blockSize, leastError, m_bitDepth, &best);
 
