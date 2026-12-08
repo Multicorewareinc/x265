@@ -248,8 +248,8 @@ namespace X265_NS {
         bool m_refUntracked[MCSTF_MAX_REFS];
         int markUntrackedRefs(Frame *frame, TemporalFilterRefPicInfo *mcstfRefList, int numRef);
 
-        /* the block grid of mvs, noise and error: 8x8 luma blocks, or the 4x4 chroma blocks of
-         * the bilateral filter, whichever plane has more */
+        /* the block grid of mvs, error and ssd, indexed per 8x8 luma block; sized for the
+         * larger of that and the bilateral filter's 4x4 chroma block grid */
         uint32_t m_blockGridStride;
         uint32_t m_blockGridRows;
 
