@@ -2749,7 +2749,7 @@ void Search::predInterSearch(Mode& interMode, const CUGeom& cuGeom, bool bChroma
                 int numMvc = cu.getPMV(interMode.interNeighbours, list, ref, interMode.amvpCand[list][ref], mvc);
 #endif
                 const MV* amvp = interMode.amvpCand[list][ref];
-                int mvpIdx = selectMVP(cu, pu, amvp, list, ref);
+                int mvpIdx;
                 MV mvmin, mvmax, outmv, mvp;
                 if (useAsMVP)
                 {
@@ -2757,7 +2757,10 @@ void Search::predInterSearch(Mode& interMode, const CUGeom& cuGeom, bool bChroma
                     mvpIdx = interDataCTU->mvpIdx[list][cuIdx + puIdx];
                 }
                 else
+                {
+                    mvpIdx = selectMVP(cu, pu, amvp, list, ref);
                     mvp = amvp[mvpIdx];
+                }
                 if (m_param->searchMethod == X265_SEA)
                 {
                     int puX = puIdx & 1;
