@@ -544,8 +544,6 @@ int TemporalFilter::createRefPicInfo(TemporalFilterRefPicInfo* refFrame)
     refFrame->mvsStride2 = m_sourceWidth / 16;
 
     // cppcheck-suppress cstyleCast
-    CHECKED_MALLOC_ZERO(refFrame->noise, int, numBlocks);
-    // cppcheck-suppress cstyleCast
     CHECKED_MALLOC_ZERO(refFrame->error, int, numBlocks);
     // cppcheck-suppress cstyleCast
     CHECKED_MALLOC_ZERO(refFrame->ssd, int, numBlocks);
@@ -566,7 +564,6 @@ void TemporalFilter::resetRefPicInfo(TemporalFilterRefPicInfo* refFrame)
     memset(refFrame->mvs1, 0, sizeof(MV) * numBlocks16);
     memset(refFrame->mvs2, 0, sizeof(MV) * numBlocks16);
     memset(refFrame->mvs, 0, sizeof(MV) * numBlocks);
-    memset(refFrame->noise, 0, sizeof(int) * numBlocks);
     memset(refFrame->error, 0, sizeof(int) * numBlocks);
     memset(refFrame->ssd, 0, sizeof(int) * numBlocks);
 }
@@ -686,6 +683,9 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
                 const pixel* srcPel = srcPelPlane + by * srcStride + bx;
 
                 // Step 1: noise computation via SIMD primitive
+                /* Per block scratch: the row jobs run in parallel and, with 4:2:2 or 4:4:4
+                 * chroma, a job's chroma blocks map onto other jobs' rows of any shared grid. */
+                int blockNoise[MCSTF_MAX_REFS];
                 double minError = DBL_MAX;
                 for (int i = 0; i < numRefs; i++)
                 {
@@ -702,8 +702,7 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
 
                     const int cntV = blkSize * blkSize;
                     const int cntD = 2 * cntV - blkSize - blkSize;
-                    refPicInfo->noise[(by / blkSize) * refPicInfo->mvsStride + (bx / blkSize)] =
-                        (int)round((15.0 * cntD / cntV * iVariance + 5.0) / (iDiffsum + 5.0));
+                    blockNoise[i] = (int)round((15.0 * cntD / cntV * iVariance + 5.0) / (iDiffsum + 5.0));
                     /* an unused reference must not scale the weights of the others */
                     if (!m_refUntracked[i])
                         minError = X265_MIN(minError, (double)refPicInfo->error[(by / blkSize) * refPicInfo->mvsStride + (bx / blkSize)]);
@@ -743,7 +742,7 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
                 {
                     TemporalFilterRefPicInfo* refPicInfo = &m_mcstfRefList[i];
                     const int error = refPicInfo->error[(by / blkSize) * refPicInfo->mvsStride + (bx / blkSize)];
-                    const int noise = refPicInfo->noise[(by / blkSize) * refPicInfo->mvsStride + (bx / blkSize)];
+                    const int noise = blockNoise[i];
                     const int index = X265_MIN(3, std::abs(refPicInfo->origOffset) - 1);
                     double ww = 1, sw = 1;
                     ww *= (noise < 25) ? 1 : 1.2;
@@ -1187,8 +1186,6 @@ void TemporalFilter::destroyRefPicInfo(TemporalFilterRefPicInfo* curFrame)
             X265_FREE(curFrame->mvs1);
         if (curFrame->mvs2)
             X265_FREE(curFrame->mvs2);
-        if (curFrame->noise)
-            X265_FREE(curFrame->noise);
         if (curFrame->error)
             X265_FREE(curFrame->error);
         if (curFrame->ssd)

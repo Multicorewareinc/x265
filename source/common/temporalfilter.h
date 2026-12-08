@@ -185,7 +185,6 @@ namespace X265_NS {
         uint32_t   mvsStride1;
         uint32_t   mvsStride2;
         int*       error;
-        int*       noise;
         int*       ssd;     /* luma SSD of each 8x8 block at its final motion vector (before the error normalization) */
         int        poc;
         pixel*     lowres;
