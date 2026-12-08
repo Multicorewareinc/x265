@@ -2038,11 +2038,12 @@ sse_t Search::estIntraPredQT(Mode &intraMode, const CUGeom& cuGeom, const uint32
                 {
                     bcost = icosts.rdcost;
                     bmode = rdModeList[i];
-                    bBestFullResult = !checkTransformSkip && cu.m_tuDepth[absPartIdx] == initTuDepth;
+                    bBestFullResult = (!checkTransformSkip || !m_quant.m_nr) && cu.m_tuDepth[absPartIdx] == initTuDepth;
                     if (bBestFullResult)
                     {
                         bestFullResult.cost = icosts;
                         bestFullResult.cbf = cu.m_cbf[0][absPartIdx];
+                        bestFullResult.transformSkip = cu.m_transformSkip[0][absPartIdx];
                         extractIntraResultQT(cu, *reconYuv, initTuDepth, absPartIdx);
                         m_entropyCoder.store(intraMode.contexts);
                     }
@@ -2057,7 +2058,16 @@ sse_t Search::estIntraPredQT(Mode &intraMode, const CUGeom& cuGeom, const uint32
         m_entropyCoder.load(m_rqt[depth].cur);
 
         Cost icosts;
-        if (checkTransformSkip)
+        if (checkTransformSkip && bBestFullResult)
+        {
+            icosts = bestFullResult.cost;
+            cu.setTUDepthSubParts(initTuDepth, absPartIdx, depth + initTuDepth);
+            cu.setCbfSubParts(bestFullResult.cbf, TEXT_LUMA, absPartIdx, depth + initTuDepth);
+            cu.setTransformSkipSubParts(bestFullResult.transformSkip, TEXT_LUMA, absPartIdx, depth + initTuDepth);
+            predIntraLumaAng(bmode, predYuv->getLumaAddr(absPartIdx), predYuv->m_size, log2TrSize);
+            m_entropyCoder.load(intraMode.contexts);
+        }
+        else if (checkTransformSkip)
             codeIntraLumaTSkip(intraMode, cuGeom, initTuDepth, absPartIdx, bUseCachedIntraData, icosts);
         else
             codeIntraLumaQT(intraMode, cuGeom, initTuDepth, absPartIdx, true, bUseCachedIntraData, bBestFullResult ? &bestFullResult : NULL, icosts, depthRange);
@@ -2067,7 +2077,7 @@ sse_t Search::estIntraPredQT(Mode &intraMode, const CUGeom& cuGeom, const uint32
             extractIntraResultQT(cu, *reconYuv, initTuDepth, absPartIdx);
 
         // set reconstruction for next intra prediction blocks
-        if (puIdx != numPU - 1)
+        if (puIdx != numPU - 1 || (checkTransformSkip && bBestFullResult))
         {
             /* This has important implications for parallelism and RDO.  It is writing intermediate results into the
              * output recon picture, so it cannot proceed in parallel with anything else when doing INTRA_NXN. Also

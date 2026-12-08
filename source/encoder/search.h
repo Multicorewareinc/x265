@@ -439,6 +439,7 @@ protected:
     {
         Cost cost;
         uint32_t cbf;
+        uint32_t transformSkip;
     };
 
     struct TUInfoCache
