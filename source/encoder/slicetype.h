@@ -41,6 +41,15 @@ class Frame;
 class Lookahead;
 class CostEstimateGroup;
 
+/* Frame durations of a cuTree window. The tick totals give exact duration
+ * ratios, independent of floating point rounding. */
+struct CuTreeDuration
+{
+    double   averageSecs; /* average frame duration, in seconds */
+    uint64_t totalTicks;  /* sum of the frame durations, in clock ticks */
+    int      numFrames;   /* number of frames in the window */
+};
+
 #define LOWRES_COST_MASK  ((1 << 14) - 1)
 #define LOWRES_COST_SHIFT 14
 #define AQ_EDGE_BIAS 0.5
@@ -295,13 +304,13 @@ protected:
     /* called by slicetypeAnalyse() to effect cuTree adjustments to adaptive
      * quant offsets */
     void    cuTree(Lowres **frames, int numframes, bool bintra);
-    void    cuTreeBPyramid(Lowres **frames, CostEstimateGroup& estGroup, double averageDuration, int p0, int p1);
-    void    cuTreePropagateBPyramid(Lowres **frames, CostEstimateGroup& estGroup, double averageDuration,
+    void    cuTreeBPyramid(Lowres **frames, CostEstimateGroup& estGroup, const CuTreeDuration& duration, int p0, int p1);
+    void    cuTreePropagateBPyramid(Lowres **frames, CostEstimateGroup& estGroup, const CuTreeDuration& duration,
                                     const BPyramidNode* plan, int first, int end);
-    void    cuTreeFinishBPyramid(Lowres **frames, double averageDuration, int p0, int p1);
-    void    estimateCUPropagate(Lowres **frames, double average_duration, int p0, int p1, int b, int referenced);
-    void    cuTreeFinish(Lowres *frame, double averageDuration, int ref0Distance);
-    void    computeCUTreeQpOffset(Lowres *frame, double averageDuration, int ref0Distance);
+    void    cuTreeFinishBPyramid(Lowres **frames, const CuTreeDuration& duration, int p0, int p1);
+    void    estimateCUPropagate(Lowres **frames, const CuTreeDuration& duration, int p0, int p1, int b, int referenced);
+    void    cuTreeFinish(Lowres *frame, const CuTreeDuration& duration, int ref0Distance);
+    void    computeCUTreeQpOffset(Lowres *frame, const CuTreeDuration& duration, int ref0Distance);
 
     /* called by getEstimatedPictureCost() to finalize cuTree costs */
     int64_t frameCostRecalculate(Lowres **frames, int p0, int p1, int b);

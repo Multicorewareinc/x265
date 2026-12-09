@@ -4102,6 +4102,34 @@ void Lookahead::calcMotionAdaptiveQuantFrame(Lowres **frames, int p0, int p1, in
     }
 }
 
+namespace {
+
+/* Use the tick ratio when the durations are known and inside the clip range. */
+bool useTickRatio(const Lowres* frame, const CuTreeDuration& duration)
+{
+    return frame->durationPicCount && duration.totalTicks && duration.numFrames &&
+           frame->dispDurationSecs >= MIN_FRAME_DURATION && frame->dispDurationSecs <= MAX_FRAME_DURATION &&
+           duration.averageSecs >= MIN_FRAME_DURATION && duration.averageSecs <= MAX_FRAME_DURATION;
+}
+
+/* Average duration / frame duration in Q8. */
+int cuTreeFpsFactorQ8(const Lowres* frame, const CuTreeDuration& duration)
+{
+    if (useTickRatio(frame, duration))
+        return (int)((duration.totalTicks << 8) / ((uint64_t)duration.numFrames * frame->durationPicCount));
+    return (int)(CLIP_DURATION(duration.averageSecs) / CLIP_DURATION(frame->dispDurationSecs) * 256);
+}
+
+/* Frame duration / average duration. */
+double cuTreePropagateFactor(const Lowres* frame, const CuTreeDuration& duration)
+{
+    if (useTickRatio(frame, duration))
+        return (double)((uint64_t)duration.numFrames * frame->durationPicCount) / (double)duration.totalTicks;
+    return CLIP_DURATION(frame->dispDurationSecs) / CLIP_DURATION(duration.averageSecs);
+}
+
+}
+
 void Lookahead::cuTree(Lowres **frames, int numframes, bool bIntra)
 {
     int idx = !bIntra;
@@ -4110,10 +4138,15 @@ void Lookahead::cuTree(Lowres **frames, int numframes, bool bIntra)
 
     x265_emms();
     double totalDuration = 0.0;
+    CuTreeDuration duration;
+    duration.totalTicks = 0;
+    duration.numFrames = numframes + 1;
     for (int j = 0; j <= numframes; j++)
+    {
         totalDuration += frames[j]->dispDurationSecs;
-
-    double averageDuration = totalDuration / (numframes + 1);
+        duration.totalTicks += frames[j]->durationPicCount;
+    }
+    duration.averageSecs = totalDuration / duration.numFrames;
 
     int i = numframes;
 
@@ -4163,7 +4196,7 @@ void Lookahead::cuTree(Lowres **frames, int numframes, bool bIntra)
         bframes = lastnonb - curnonb - 1;
         if (X265_HIERARCHICAL_BPYRAMID(m_param) && bframes > 2)
         {
-            cuTreeBPyramid(frames, estGroup, averageDuration, curnonb, lastnonb);
+            cuTreeBPyramid(frames, estGroup, duration, curnonb, lastnonb);
             i = curnonb;
         }
         else if (m_param->bBPyramid && !X265_HIERARCHICAL_BPYRAMID(m_param) && bframes > 1)
@@ -4178,47 +4211,47 @@ void Lookahead::cuTree(Lowres **frames, int numframes, bool bIntra)
                 if (i != middle)
                 {
                     estGroup.singleCost(p0, p1, i);
-                    estimateCUPropagate(frames, averageDuration, p0, p1, i, 0);
+                    estimateCUPropagate(frames, duration, p0, p1, i, 0);
                 }
                 i--;
             }
 
-            estimateCUPropagate(frames, averageDuration, curnonb, lastnonb, middle, 1);
+            estimateCUPropagate(frames, duration, curnonb, lastnonb, middle, 1);
         }
         else
         {
             while (i > curnonb)
             {
                 estGroup.singleCost(curnonb, lastnonb, i);
-                estimateCUPropagate(frames, averageDuration, curnonb, lastnonb, i, 0);
+                estimateCUPropagate(frames, duration, curnonb, lastnonb, i, 0);
                 i--;
             }
         }
-        estimateCUPropagate(frames, averageDuration, curnonb, lastnonb, lastnonb, 1);
+        estimateCUPropagate(frames, duration, curnonb, lastnonb, lastnonb, 1);
         lastnonb = curnonb;
     }
 
     if (!m_param->lookaheadDepth)
     {
         estGroup.singleCost(0, lastnonb, lastnonb);
-        estimateCUPropagate(frames, averageDuration, 0, lastnonb, lastnonb, 1);
+        estimateCUPropagate(frames, duration, 0, lastnonb, lastnonb, 1);
         std::swap(frames[lastnonb]->propagateCost, frames[0]->propagateCost);
     }
 
-    cuTreeFinish(frames[lastnonb], averageDuration, lastnonb);
+    cuTreeFinish(frames[lastnonb], duration, lastnonb);
     if (X265_HIERARCHICAL_BPYRAMID(m_param))
     {
         if (bframes > 2 && !m_param->rc.vbvBufferSize)
-            cuTreeFinishBPyramid(frames, averageDuration, lastnonb, lastnonb + bframes + 1);
+            cuTreeFinishBPyramid(frames, duration, lastnonb, lastnonb + bframes + 1);
     }
     else if (m_param->bBPyramid && bframes > 1 && !m_param->rc.vbvBufferSize)
-        cuTreeFinish(frames[lastnonb + (bframes + 1) / 2], averageDuration, 0);
+        cuTreeFinish(frames[lastnonb + (bframes + 1) / 2], duration, 0);
 }
 
 /* Propagates the B frames between anchors p0 and p1 along the hierarchical B-pyramid of
  * bPyramidPlan(): each B-ref collects the propagate cost of the frames referencing it before
  * passing its own on to its references */
-void Lookahead::cuTreeBPyramid(Lowres **frames, CostEstimateGroup& estGroup, double averageDuration, int p0, int p1)
+void Lookahead::cuTreeBPyramid(Lowres **frames, CostEstimateGroup& estGroup, const CuTreeDuration& duration, int p0, int p1)
 {
     BPyramidNode plan[X265_BPYRAMID_MAX_NODES];
     const int count = bPyramidPlan(p0, p1, plan);
@@ -4242,40 +4275,40 @@ void Lookahead::cuTreeBPyramid(Lowres **frames, CostEstimateGroup& estGroup, dou
         for (int k = count - 1; k >= 0; k--)
         {
             const BPyramidNode &node = plan[k];
-            estimateCUPropagate(frames, averageDuration, node.p0, node.p1, node.b, node.bRef);
+            estimateCUPropagate(frames, duration, node.p0, node.p1, node.b, node.bRef);
         }
         return;
     }
-    cuTreePropagateBPyramid(frames, estGroup, averageDuration, plan, 0, count);
+    cuTreePropagateBPyramid(frames, estGroup, duration, plan, 0, count);
 }
 
 /* Propagates the sibling subtrees plan[first..end) of the pyramid, the last one first (later
  * frames first, as without the pyramid) */
-void Lookahead::cuTreePropagateBPyramid(Lowres **frames, CostEstimateGroup& estGroup, double averageDuration,
+void Lookahead::cuTreePropagateBPyramid(Lowres **frames, CostEstimateGroup& estGroup, const CuTreeDuration& duration,
     const BPyramidNode* plan, int first, int end)
 {
     if (first >= end)
         return;
 
     const BPyramidNode& node = plan[first];
-    cuTreePropagateBPyramid(frames, estGroup, averageDuration, plan, node.end, end);
+    cuTreePropagateBPyramid(frames, estGroup, duration, plan, node.end, end);
     estGroup.singleCost(node.p0, node.p1, node.b);
     if (node.bRef)
         memset(frames[node.b]->propagateCost, 0, m_cuCount * sizeof(uint16_t));
-    cuTreePropagateBPyramid(frames, estGroup, averageDuration, plan, first + 1, node.end);
-    estimateCUPropagate(frames, averageDuration, node.p0, node.p1, node.b, node.bRef);
+    cuTreePropagateBPyramid(frames, estGroup, duration, plan, first + 1, node.end);
+    estimateCUPropagate(frames, duration, node.p0, node.p1, node.b, node.bRef);
 }
 
-void Lookahead::cuTreeFinishBPyramid(Lowres **frames, double averageDuration, int p0, int p1)
+void Lookahead::cuTreeFinishBPyramid(Lowres **frames, const CuTreeDuration& duration, int p0, int p1)
 {
     BPyramidNode plan[X265_BPYRAMID_MAX_NODES];
     const int count = bPyramidPlan(p0, p1, plan);
     for (int k = 0; k < count; k++)
         if (plan[k].bRef)
-            cuTreeFinish(frames[plan[k].b], averageDuration, 0);
+            cuTreeFinish(frames[plan[k].b], duration, 0);
 }
 
-void Lookahead::estimateCUPropagate(Lowres **frames, double averageDuration, int p0, int p1, int b, int referenced)
+void Lookahead::estimateCUPropagate(Lowres **frames, const CuTreeDuration& duration, int p0, int p1, int b, int referenced)
 {
     uint16_t *refCosts[2] = { frames[p0]->propagateCost, frames[p1]->propagateCost };
     int32_t distScaleFactor = (((b - p0) << 8) + ((p1 - p0) >> 1)) / (p1 - p0);
@@ -4288,7 +4321,7 @@ void Lookahead::estimateCUPropagate(Lowres **frames, double averageDuration, int
     uint16_t *propagateCost = frames[b]->propagateCost;
 
     x265_emms();
-    double fpsFactor = CLIP_DURATION(frames[b]->dispDurationSecs) / CLIP_DURATION(averageDuration);
+    double fpsFactor = cuTreePropagateFactor(frames[b], duration);
 
     /* For non-referred frames the source costs are always zero, so just memset one row and re-use it. */
     if (!referenced)
@@ -4380,12 +4413,12 @@ void Lookahead::estimateCUPropagate(Lowres **frames, double averageDuration, int
     }
 
     if (m_param->rc.vbvBufferSize && m_param->lookaheadDepth && referenced)
-        cuTreeFinish(frames[b], averageDuration, b == p1 ? b - p0 : 0);
+        cuTreeFinish(frames[b], duration, b == p1 ? b - p0 : 0);
 }
 
-void Lookahead::computeCUTreeQpOffset(Lowres *frame, double averageDuration, int ref0Distance)
+void Lookahead::computeCUTreeQpOffset(Lowres *frame, const CuTreeDuration& duration, int ref0Distance)
 {
-    int fpsFactor = (int)(CLIP_DURATION(averageDuration) / CLIP_DURATION(frame->dispDurationSecs) * 256);
+    int fpsFactor = cuTreeFpsFactorQ8(frame, duration);
     uint32_t loopIncr = (m_param->rc.qgSize == 8) ? 8 : 16;
 
     double weightdelta = 0.0;
@@ -4523,15 +4556,15 @@ void Lookahead::computeCUTreeQpOffset(Lowres *frame, double averageDuration, int
     }
 }
 
-void Lookahead::cuTreeFinish(Lowres *frame, double averageDuration, int ref0Distance)
+void Lookahead::cuTreeFinish(Lowres *frame, const CuTreeDuration& duration, int ref0Distance)
 {
     if (m_param->rc.hevcAq)
     {
-        computeCUTreeQpOffset(frame, averageDuration, ref0Distance);
+        computeCUTreeQpOffset(frame, duration, ref0Distance);
     }
     else
     {
-        int fpsFactor = (int)(CLIP_DURATION(averageDuration) / CLIP_DURATION((double)m_param->fpsDenom / m_param->fpsNum) * 256);
+        int fpsFactor = cuTreeFpsFactorQ8(frame, duration);
         double weightdelta = 0.0;
 
         if (ref0Distance && frame->weightedCostDelta[ref0Distance - 1] > 0)
