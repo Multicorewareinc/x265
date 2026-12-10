@@ -1966,7 +1966,7 @@ function x265_quant_neon
     ldr             r4, [sp, #3* 4 + 8]    // r4= numcoeff
 
     lsr             r4, r4 ,#2
-    veor.s32        q4, q4                 // q4= accumulate numsig
+    veor.s32        q13, q13               // q13= accumulate numsig
     eor             r5, r5
     veor.s32        q12, q12
 
@@ -1990,7 +1990,7 @@ function x265_quant_neon
 
     // numsig
     vceq.s32        q11, q10, q12
-    vadd.s32        q4, q11
+    vadd.s32        q13, q11
     add             r5, #4
 
     veor.s32        q11, q10, q8
@@ -2001,9 +2001,9 @@ function x265_quant_neon
     subs            r4, #1
     bne             .Loop_quant
 
-    vadd.u32        d8, d9
-    vpadd.u32       d8, d8
-    vmov.32         r12, d8[0]
+    vadd.u32        d26, d27
+    vpadd.u32       d26, d26
+    vmov.32         r12, d26[0]
     add             r0, r5, r12
 
     pop             {r4-r6}
@@ -2019,7 +2019,7 @@ function x265_nquant_neon
     ldr             r3, [sp, #1* 4 + 4]     // numcoeff
 
     lsr             r3, r3 ,#2
-    veor.s32        q4, q4                 // q4= accumulate numsig
+    veor.s32        q13, q13               // q13= accumulate numsig
     eor             r4, r4
     veor.s32        q12, q12
 
@@ -2039,7 +2039,7 @@ function x265_nquant_neon
 
     // numsig
     vceq.s32        q11, q10, q12
-    vadd.s32        q4, q11
+    vadd.s32        q13, q11
     add             r4, #4
 
     veor.s32        q11, q10, q8
@@ -2051,9 +2051,9 @@ function x265_nquant_neon
     subs            r3, #1
     bne             .Loop_nquant
 
-    vadd.u32        d8, d9
-    vpadd.u32       d8, d8
-    vmov.32         r12, d8[0]
+    vadd.u32        d26, d27
+    vpadd.u32       d26, d26
+    vmov.32         r12, d26[0]
     add             r0, r4, r12
 
     pop             {r4}

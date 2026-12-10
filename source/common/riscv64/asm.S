@@ -332,7 +332,7 @@ ELF     .size   \name, . - \name
 .endm
 
 .macro ADDPTR t0, t1, s0, s1, stride0, stride1, shift0, shift1
-    stride_shift \t0, \t1, \stride0, \stride1, \shift0, \shift1
+    STRIDE_SHIFT \t0, \t1, \stride0, \stride1, \shift0, \shift1
     add      \s0, \s0, \t0
     add      \s1, \s1, \t1
 .endm

@@ -46,7 +46,7 @@
 //     const int trSize)          // x7
 function PFX(scanPosLast_sve2_bitperm)
     // Convert unit of trSize stride from elements (int16) to bytes.
-    add             x7, x7, x7
+    lsl             w7, w7, #1
 
     // Load scan table and convert to bytes.
     ldp             q0, q1, [x6]
@@ -93,7 +93,7 @@ function PFX(scanPosLast_sve2_bitperm)
     addv            b5, v5.16b
     smov            w6, v5.b[0]
     add             w6, w6, #16
-    sub             x5, x5, x6
+    sub             w5, w5, w6
     strb            w6, [x4], #1
 
     // coeffFlag = reverse_bit(w15) in 16-bit.
@@ -105,7 +105,7 @@ function PFX(scanPosLast_sve2_bitperm)
     bext            z30.h, z3.h, z31.h
     str             h30, [x2], #2
 
-    cbnz            x5, 1b
+    cbnz            w5, 1b
 
     // Count trailing zeros in (reversed) coeffFlag.
     clz             w13, w15
