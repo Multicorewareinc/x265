@@ -1585,7 +1585,10 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
         m_dpb->recycleUnreferenced();
 
         if (m_param->bEnableTemporalFilter)
+        {
+            ScopedLock lock(m_lookahead->m_inputLock);
             m_lookahead->m_origPicBuf->recycleOrigPicList();
+        }
     }
 
     if ((pic_in && (!m_param->chunkEnd || (m_encodedFrameNum < m_param->chunkEnd))) || (m_param->bEnableFrameDuplication && !pic_in && (read < written)))
@@ -2371,7 +2374,10 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
                     ATOMIC_DEC(&outFrame->m_countRefEncoders);
                     m_dpb->recycleUnreferenced();
                     if (m_param->bEnableTemporalFilter)
+                    {
+                        ScopedLock lock(m_lookahead->m_inputLock);
                         m_lookahead->m_origPicBuf->recycleOrigPicList();
+                    }
                 }
                 else
                     m_exportedPic[sLayer] = outFrame;
