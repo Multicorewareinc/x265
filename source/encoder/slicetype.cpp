@@ -2422,7 +2422,10 @@ void Lookahead::slicetypeDecide()
             subGops[0].end = bframes;
             subGops[0].gopId = -1;
         }
-        const bool bPlaceBref = m_param->bBPyramid && (bSplit || !brefs);
+        /* B-refs already present come from the encoder's own earlier placement when the slice
+         * types were loaded (analysis-load, multi-pass stats), so filter the same mid B-ref */
+        const bool bTypesLoaded = strlen(m_param->analysisLoad) || m_param->rc.bStatRead;
+        const bool bPlaceBref = m_param->bBPyramid && (bSplit || !brefs || bTypesLoaded);
         int subGop = 0;
         for (int b = 0; b < m_inputQueue.size(); b++)
         {
@@ -2432,9 +2435,10 @@ void Lookahead::slicetypeDecide()
              * When selective-mcstf is off, always filter (preserve prior behavior). */
             if (m_param->bSelectiveMCSTF)
             {
-                if (frameEnc->m_lowres.sliceType == X265_TYPE_IDR ||
-                    frameEnc->m_lowres.sliceType == X265_TYPE_I   ||
-                    frameEnc->m_lowres.bScenecut)
+                if (b <= bframes &&
+                    (frameEnc->m_lowres.sliceType == X265_TYPE_IDR ||
+                     frameEnc->m_lowres.sliceType == X265_TYPE_I   ||
+                     frameEnc->m_lowres.bScenecut))
                 {
                     int32_t score = estimateNoise(frameEnc);
                     frameEnc->m_lowres.noiseScore = score;
