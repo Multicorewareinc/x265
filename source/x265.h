@@ -236,6 +236,7 @@ typedef struct x265_analysis_data
     int                               list0POC[MAX_NUM_REF];
     int                               list1POC[MAX_NUM_REF];
     double                            totalIntraPercent;
+    int                               bMcstfApplied;
 } x265_analysis_data;
 
 /* cu statistics */

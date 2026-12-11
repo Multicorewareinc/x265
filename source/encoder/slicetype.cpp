@@ -2452,26 +2452,31 @@ void Lookahead::slicetypeDecide()
              * Frames beyond it are decided when their own mini-GOP is dispatched. */
             if (b <= bframes)
             {
-                while (subGop < numSubGops - 1 && b > subGops[subGop].end)
-                    subGop++;
-                const int start  = subGops[subGop].start;
-                const int end    = subGops[subGop].end;
-                const int gopLen = end - start + 1;   /* B-frames + the anchor that ends this mini-GOP */
+                if (strlen(m_param->analysisLoad) && m_param->bAnalysisType == DEFAULT)
+                {
+                    /* Reuse the filter decision recorded in the analysis file. */
+                    frameEnc->m_lowres.bApplyFilter = !!frameEnc->m_analysisData.bMcstfApplied;
+                }
+                else
+                {
+                    while (subGop < numSubGops - 1 && b > subGops[subGop].end)
+                        subGop++;
+                    const int start  = subGops[subGop].start;
+                    const int end    = subGops[subGop].end;
+                    const int gopLen = end - start + 1;
 
-                const bool isIFrame = IS_X265_TYPE_I(frameEnc->m_lowres.sliceType);
-                /* P anchor: needs MCSTF_MIN_ANCHOR_GAP since the last filtered anchor.
-                 * poc == m_lastMcstfAnchorPoc keeps the decision stable if this frame is revisited. */
-                const bool isAnchor = (b == end) && !isIFrame &&
-                    (frameEnc->m_poc - m_lastMcstfAnchorPoc >= MCSTF_MIN_ANCHOR_GAP ||
-                     frameEnc->m_poc == m_lastMcstfAnchorPoc);
-                /* top B-ref of a long mini-GOP; does not count towards the anchor spacing */
-                const int midBrefIdx = !bSplit && m_param->bBPyramid == X265_B_PYRAMID_HIERARCHICAL
-                                     ? hierBrefTopIdx(start, end) : brefMidIdx(start, end);
-                const bool isMidBref = bPlaceBref && (gopLen > MCSTF_MIN_BREF_GOP_LEN) && (b == midBrefIdx);
+                    const bool isIFrame = IS_X265_TYPE_I(frameEnc->m_lowres.sliceType);
+                    const bool isAnchor = (b == end) && !isIFrame &&
+                        (frameEnc->m_poc - m_lastMcstfAnchorPoc >= MCSTF_MIN_ANCHOR_GAP ||
+                         frameEnc->m_poc == m_lastMcstfAnchorPoc);
+                    const int midBrefIdx = !bSplit && m_param->bBPyramid == X265_B_PYRAMID_HIERARCHICAL
+                                         ? hierBrefTopIdx(start, end) : brefMidIdx(start, end);
+                    const bool isMidBref = bPlaceBref && (gopLen > MCSTF_MIN_BREF_GOP_LEN) && (b == midBrefIdx);
 
-                frameEnc->m_lowres.bApplyFilter = frameEnc->m_lowres.filterThisGOP && (isIFrame || isAnchor || isMidBref);
-                if (frameEnc->m_lowres.bApplyFilter && (isIFrame || isAnchor))
-                    m_lastMcstfAnchorPoc = frameEnc->m_poc;
+                    frameEnc->m_lowres.bApplyFilter = frameEnc->m_lowres.filterThisGOP && (isIFrame || isAnchor || isMidBref);
+                    if (frameEnc->m_lowres.bApplyFilter && (isIFrame || isAnchor))
+                        m_lastMcstfAnchorPoc = frameEnc->m_poc;
+                }
             }
 
             /* Dispatch only frames of the current mini-GOP: bApplyFilter of any later frame is not decided yet
