@@ -2038,11 +2038,12 @@ sse_t Search::estIntraPredQT(Mode &intraMode, const CUGeom& cuGeom, const uint32
                 {
                     bcost = icosts.rdcost;
                     bmode = rdModeList[i];
-                    bBestFullResult = !checkTransformSkip && cu.m_tuDepth[absPartIdx] == initTuDepth;
+                    bBestFullResult = (!checkTransformSkip || !m_quant.m_nr) && cu.m_tuDepth[absPartIdx] == initTuDepth;
                     if (bBestFullResult)
                     {
                         bestFullResult.cost = icosts;
                         bestFullResult.cbf = cu.m_cbf[0][absPartIdx];
+                        bestFullResult.transformSkip = cu.m_transformSkip[0][absPartIdx];
                         extractIntraResultQT(cu, *reconYuv, initTuDepth, absPartIdx);
                         m_entropyCoder.store(intraMode.contexts);
                     }
@@ -2057,7 +2058,16 @@ sse_t Search::estIntraPredQT(Mode &intraMode, const CUGeom& cuGeom, const uint32
         m_entropyCoder.load(m_rqt[depth].cur);
 
         Cost icosts;
-        if (checkTransformSkip)
+        if (checkTransformSkip && bBestFullResult)
+        {
+            icosts = bestFullResult.cost;
+            cu.setTUDepthSubParts(initTuDepth, absPartIdx, depth + initTuDepth);
+            cu.setCbfSubParts(bestFullResult.cbf, TEXT_LUMA, absPartIdx, depth + initTuDepth);
+            cu.setTransformSkipSubParts(bestFullResult.transformSkip, TEXT_LUMA, absPartIdx, depth + initTuDepth);
+            predIntraLumaAng(bmode, predYuv->getLumaAddr(absPartIdx), predYuv->m_size, log2TrSize);
+            m_entropyCoder.load(intraMode.contexts);
+        }
+        else if (checkTransformSkip)
             codeIntraLumaTSkip(intraMode, cuGeom, initTuDepth, absPartIdx, bUseCachedIntraData, icosts);
         else
             codeIntraLumaQT(intraMode, cuGeom, initTuDepth, absPartIdx, true, bUseCachedIntraData, bBestFullResult ? &bestFullResult : NULL, icosts, depthRange);
@@ -2067,7 +2077,7 @@ sse_t Search::estIntraPredQT(Mode &intraMode, const CUGeom& cuGeom, const uint32
             extractIntraResultQT(cu, *reconYuv, initTuDepth, absPartIdx);
 
         // set reconstruction for next intra prediction blocks
-        if (puIdx != numPU - 1)
+        if (puIdx != numPU - 1 || (checkTransformSkip && bBestFullResult))
         {
             /* This has important implications for parallelism and RDO.  It is writing intermediate results into the
              * output recon picture, so it cannot proceed in parallel with anything else when doing INTRA_NXN. Also
@@ -2739,7 +2749,7 @@ void Search::predInterSearch(Mode& interMode, const CUGeom& cuGeom, bool bChroma
                 int numMvc = cu.getPMV(interMode.interNeighbours, list, ref, interMode.amvpCand[list][ref], mvc);
 #endif
                 const MV* amvp = interMode.amvpCand[list][ref];
-                int mvpIdx = selectMVP(cu, pu, amvp, list, ref);
+                int mvpIdx;
                 MV mvmin, mvmax, outmv, mvp;
                 if (useAsMVP)
                 {
@@ -2747,7 +2757,10 @@ void Search::predInterSearch(Mode& interMode, const CUGeom& cuGeom, bool bChroma
                     mvpIdx = interDataCTU->mvpIdx[list][cuIdx + puIdx];
                 }
                 else
+                {
+                    mvpIdx = selectMVP(cu, pu, amvp, list, ref);
                     mvp = amvp[mvpIdx];
+                }
                 if (m_param->searchMethod == X265_SEA)
                 {
                     int puX = puIdx & 1;
@@ -5098,7 +5111,7 @@ void Search::encodeResAndCalcRdSkipCU(Mode& interMode)
     cu.clearCbf();
     cu.setTUDepthSubParts(0, 0, depth);
 
-    reconYuv->copyFromYuv(interMode.predYuv);
+    reconYuv->copyFromYuv(*predYuv);
 
     // Luma
     int part = partitionFromLog2Size(cu.m_log2CUSize[0]);
@@ -5127,7 +5140,7 @@ void Search::encodeResAndCalcRdSkipCU(Mode& interMode)
     else if(m_rdCost.m_ssimRd)
         interMode.ssimEnergy = m_quant.ssimDistortion(cu, fencYuv->m_buf[0], fencYuv->m_size, reconYuv->m_buf[0], reconYuv->m_size, cu.m_log2CUSize[0], TEXT_LUMA, 0);
 
-    interMode.resEnergy = primitives.cu[part].sse_pp(fencYuv->m_buf[0], fencYuv->m_size, predYuv->m_buf[0], predYuv->m_size);
+    interMode.resEnergy = interMode.lumaDistortion;
     updateModeCost(interMode);
     m_entropyCoder.store(interMode.contexts);
 }
@@ -5181,10 +5194,12 @@ void Search::encodeResAndCalcRdInterCU(Mode& interMode, const CUGeom& cuGeom)
     else
         estimateResidualQT(interMode, cuGeom, 0, 0, *resiYuv, costs, tuDepthRange);
 
+    const sse_t predLumaDist =
+        primitives.cu[sizeIdx].sse_pp(fencYuv->m_buf[0], fencYuv->m_size, predYuv->m_buf[0], predYuv->m_size);
     uint32_t tqBypass = cu.m_tqBypass[0];
     if (!tqBypass)
     {
-        sse_t cbf0Dist = primitives.cu[sizeIdx].sse_pp(fencYuv->m_buf[0], fencYuv->m_size, predYuv->m_buf[0], predYuv->m_size);
+        sse_t cbf0Dist = predLumaDist;
         if (m_csp != X265_CSP_I400 && m_frame->m_fencPic->m_picCsp != X265_CSP_I400)
         {
             cbf0Dist += m_rdCost.scaleChromaDist(1, primitives.chroma[m_csp].cu[sizeIdx].sse_pp(fencYuv->m_buf[1], predYuv->m_csize, predYuv->m_buf[1], predYuv->m_csize));
@@ -5259,13 +5274,17 @@ void Search::encodeResAndCalcRdInterCU(Mode& interMode, const CUGeom& cuGeom)
 
     m_entropyCoder.store(interMode.contexts);
 
+    sse_t bestLumaDist = predLumaDist;
     if (cu.getQtRootCbf(0))
+    {
         reconYuv->addClip(*predYuv, *resiYuv, log2CUSize, m_frame->m_fencPic->m_picCsp);
+        bestLumaDist =
+            primitives.cu[sizeIdx].sse_pp(fencYuv->m_buf[0], fencYuv->m_size, reconYuv->m_buf[0], reconYuv->m_size);
+    }
     else
         reconYuv->copyFromYuv(*predYuv);
 
     // update with clipped distortion and cost (qp estimation loop uses unclipped values)
-    sse_t bestLumaDist = primitives.cu[sizeIdx].sse_pp(fencYuv->m_buf[0], fencYuv->m_size, reconYuv->m_buf[0], reconYuv->m_size);
     interMode.distortion = bestLumaDist;
     if (m_csp != X265_CSP_I400 && m_frame->m_fencPic->m_picCsp != X265_CSP_I400)
     {
@@ -5279,7 +5298,7 @@ void Search::encodeResAndCalcRdInterCU(Mode& interMode, const CUGeom& cuGeom)
     else if(m_rdCost.m_ssimRd)
         interMode.ssimEnergy = m_quant.ssimDistortion(cu, fencYuv->m_buf[0], fencYuv->m_size, reconYuv->m_buf[0], reconYuv->m_size, cu.m_log2CUSize[0], TEXT_LUMA, 0);
 
-    interMode.resEnergy = primitives.cu[sizeIdx].sse_pp(fencYuv->m_buf[0], fencYuv->m_size, predYuv->m_buf[0], predYuv->m_size);
+    interMode.resEnergy = predLumaDist;
     interMode.totalBits = bits;
     interMode.lumaDistortion = bestLumaDist;
     interMode.coeffBits = coeffBits;

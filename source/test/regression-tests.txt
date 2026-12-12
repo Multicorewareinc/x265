@@ -241,3 +241,13 @@ big_buck_bunny_360p24.y4m,--preset medium --hrd --fps 60000/1001 --prepulldown-f
 
 #VfrFile tests
 FourPeople_1280x720_60.y4m,--preset medium --hrd --aud --repeat-headers --keyint 1s --bitrate 3000 --vbv-maxrate 4000 --vbv-bufsize 4000 --vfr-file vfrfile.txt
+
+big_buck_bunny_360p24.y4m,--preset slow --keyint 1 --tskip --rdoq-level 0
+washdc_422_ntsc.y4m,--preset slow --keyint 1 --tskip --rdoq-level 2
+old_town_cross_444_720p50.y4m,--preset slow --keyint 1 --tskip --ssim-rd --psy-rd 0
+RaceHorses_416x240_30_10bit.yuv,--preset slow --keyint 1 --tskip --nr-intra 300
+
+big_buck_bunny_360p24.y4m,--preset slow --rd 6 --no-tskip --no-early-skip
+washdc_422_ntsc.y4m,--preset medium --ctu 32 --cu-lossless
+old_town_cross_444_720p50.y4m,--preset slow --ssim-rd --psy-rd 0
+RaceHorses_416x240_30_10bit.yuv,--preset slow --lossless
