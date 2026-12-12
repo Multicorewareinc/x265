@@ -26,6 +26,8 @@
 #include "search.h"
 #include "threadedme.h"
 
+#include <new>
+
 using namespace X265_NS;
 
 FrameData::FrameData()
@@ -91,7 +93,8 @@ void FrameData::reinit(const SPS& sps)
     m_zoneQpOffset = 0;
     m_zoneBaseQp = 0;
     memset(m_cuStat, 0, sps.numCUsInFrame * sizeof(*m_cuStat));
-    memset(m_rowStat, 0, sps.numCuInHeight * sizeof(*m_rowStat));
+    for (uint32_t i = 0; i < sps.numCuInHeight; i++)
+        new (&m_rowStat[i]) RCStatRow();
     if (m_param->bThreadedME)
     {
         uint32_t totalPUs = sps.numCuInWidth * sps.numCuInHeight * MAX_NUM_PUS_PER_CTU;

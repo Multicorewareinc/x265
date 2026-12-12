@@ -55,6 +55,7 @@ static inline bool shouldRunMLPred(const Encoder* top, const Frame* frame)
 #endif
 
 FrameEncoder::FrameEncoder()
+    : m_rce()
 {
     m_reconfigure = false;
     m_bNeedReconOutput = false;
@@ -74,7 +75,6 @@ FrameEncoder::FrameEncoder()
     m_ctuGeomMap = NULL;
     m_localTldIdx = 0;
     memset(m_mcstfCompensatedPics, 0, sizeof(m_mcstfCompensatedPics));
-    memset(&m_rce, 0, sizeof(RateControlEntry));
     for (int layer = 0; layer < MAX_LAYERS; layer++)
     {
         m_prevOutputTime[layer] = x265_mdate();

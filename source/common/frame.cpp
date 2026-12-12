@@ -30,6 +30,7 @@
 using namespace X265_NS;
 
 Frame::Frame()
+    : m_lowres()
 {
     m_lowresInit = false;
     m_reconRowFlag = NULL;
@@ -47,7 +48,6 @@ Frame::Frame()
     m_userSEI.payloads = NULL;
     m_rpu.payloadSize = 0;
     m_rpu.payload = NULL;
-    memset(&m_lowres, 0, sizeof(m_lowres));
     m_rcData = NULL;
     m_encodeStartTime = 0;
     m_reconfigureRc = false;

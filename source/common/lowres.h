@@ -39,7 +39,12 @@ namespace X265_NS {
 
 struct ReferencePlanes
 {
-    ReferencePlanes() { memset(this, 0, sizeof(ReferencePlanes)); }
+    ReferencePlanes()
+        : fpelPlane(), lowresPlane(), reconPic(NULL),
+          fpelLowerResPlane(), lowerResPlane(),
+          isLowres(false), isHMELowres(false),
+          lumaStride(0), chromaStride(0), w()
+    {}
 
     pixel*   fpelPlane[3];
     pixel*   lowresPlane[4];
