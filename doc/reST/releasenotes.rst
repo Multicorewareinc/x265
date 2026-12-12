@@ -2,6 +2,80 @@
 Release Notes
 *************
 
+Version 4.4
+===========
+
+Release date - 12th December 2026
+
+New feature
+-----------
+1. Hierarchical B-pyramid (:option:`--b-pyramid` 2) with per-layer QP offsets.
+2. ML-based CTU partition prediction (:option:`--ml-ctu-pred`, experimental): predicts CTU split decisions on I-frames, giving up to ~1.9x faster all-intra encoding with minimal impact on compression efficiency.
+3. 64x64 intra CU evaluation (:option:`--intra-64x64`).
+4. Variable frame rate and arbitrary pulldown support (:option:`--vfr-file`, :option:`--psfile`, :option:`--prepulldown-fps`).
+5. Frame packing arrangement SEI (:option:`--frame-packing`), repeated at each :option:`--intra-refresh` cycle.
+6. Raw user data unregistered SEI (:option:`--sei-udu-raw`) to write the SEI payload verbatim.
+7. ENABLE_MULTILIB CMake option to build a single library with 8, 10 and 12-bit encoders.
+
+Enhancements to existing features
+----------------------------------
+1. Presets: slow, slower, veryslow and placebo retuned for compression efficiency (see Compression Efficiency Improvements).
+2. MCSTF: filtered frames selected by their role in the mini-GOP (and per sub-GOP of a split mini-GOP).
+3. Interlaced / field coding: field pairing signalled with pic_struct 9-12, :option:`--field` no longer tied to a b-adapt mode, correct bff field order, and frame_field_info emitted without HRD configuration.
+4. Strict CBR: long-term overflow prevented and cbr_flag set only in strict CBR mode.
+5. Rate control: ipFactor applied to the first I frame in CRF with CU-tree, PTS-based masking, VBV lookahead exits when the buffer is full, and consistent zones across multi-pass encodes.
+6. Chroma distortion weighting disabled for :option:`--tune` psnr/ssim.
+7. :option:`--open-gop` support with UHD Blu-ray, and correct nuh_temporal_id_plus1 with temporal layers.
+8. Encoder parameters preserved across x265_encoder_reconfig.
+9. Lookahead and loop filter: batched hierarchical CU-tree propagation, and deblocking, SAO and border extension skipped or deferred for unused non-reference pictures.
+10. Code base upgraded from C++98 to C++17.
+11. Refactored x86 and ARM CPU feature detection.
+12. CI: multi-platform build and test matrix, sanitizer tests and full-tree cppcheck.
+13. :option:`--keyint` and :option:`--min-keyint` accept values in seconds (e.g. 2s, 1.5s).
+14. Control-flow protection: BTI for AArch64 assembly, and leaner CET (endbr) for x86.
+
+API changes
+-----------
+1. New options: :option:`--b-pyramid` is now an integer mode (0 none, 1 normal, 2 hierarchical), :option:`--b-pyramid-qp-scale`, :option:`--ml-ctu-pred`, :option:`--ml-model-dir`, :option:`--intra-64x64`, :option:`--psfile`, :option:`--prepulldown-fps`, :option:`--vfr-file`, :option:`--frame-packing`, :option:`--sei-udu-raw`.
+2. New x265_param fields: framePacking, bUserSEIRaw, bEnableMLCTUPred, mlModelDir, bPyramidQpScale, bEnableIntra64x64, bEmitFrameFieldInfo, rc.bVfrFlag; new x265_picture field durationInTicks (per-frame duration in VFR mode); new PicStruct enumeration and X265_B_PYRAMID_* constants.
+3. Default values of slow, slower, veryslow and placebo presets changed (see Enhancements item 1). Applications relying on the previous preset defaults should set those options explicitly.
+4. :option:`--selective-mcstf` no longer enables MCSTF by itself; it takes effect only together with :option:`--mcstf`, and :option:`--no-mcstf` also turns it off.
+
+Optimizations
+-------------
+1. RDOQ and intra analysis: reuse of cached coefficient costs, source transforms and per-PU candidate data, with AVX2/AVX-512 RDOQ kernels.
+2. AArch64: Neon/SVE2 primitives for SAO, quant and intra prediction.
+
+Compression Efficiency Improvements
+-----------------------------------
+BD-rate of the new slow, slower, veryslow and placebo preset defaults (see Enhancements item 1) against the previous defaults of the same preset. Each value is the average across all rate-control modes.
+Negative BD-rate = fewer bits for the same quality (better). Speed change = encoding fps change; negative = slower.
+
+========  ====================  ================  =================  ==================
+Preset    BD-rate YUV-PSNR (%)  BD-rate SSIM (%)  BD-rate VMAF (%)   Speed change (%)
+========  ====================  ================  =================  ==================
+slow      -8.34                 -8.53             -4.01              -14.60
+slower    -8.82                 -9.27             -5.21              +5.78
+veryslow  -11.72                -12.99            -5.39              +4.69
+placebo   -11.92                -13.49            -6.04              +4.31
+========  ====================  ================  =================  ==================
+
+Bug fixes
+---------
+1. Fix ABI violations and overflows in AArch64, ARM and RISC-V assembly.
+2. Fix :option:`--field` skipping frames and hanging, and pic_struct signalling for fields.
+3. Fix keyframe placement with zones, :option:`--radl`, :option:`--gop-lookahead` and chunked encodes.
+4. Fix missing reference pictures in hierarchical B-pyramid frames.
+5. Fix NALs accumulating on repeated x265_encoder_headers calls, and HRD SEI errors.
+6. Fix blending artifacts and data races with MCSTF.
+7. Fix time, bitrate and HRD reporting with VFR.
+
+Known issues
+------------
+1. Performance regression observed with the threaded-me feature on high-frequency systems and higher resolutions (4k).
+2. Inconsistent hash mismatch with abr-ladder feature
+3. Peak memory usage 2x higher with the retuned slow, slower, veryslow and placebo presets.
+
 Version 4.3
 ===========
 
