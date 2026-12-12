@@ -111,11 +111,6 @@ inline MV scaleMv(MV mv, int scale)
 
 }
 
-CUData::CUData()
-{
-    memset(this, 0, sizeof(*this));
-}
-
 void CUData::initialize(const CUDataMemPool& dataPool, uint32_t depth, const x265_param& param, int instance)
 {
     int csp = param.internalCsp;
