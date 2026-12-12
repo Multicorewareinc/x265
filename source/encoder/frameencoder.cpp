@@ -68,6 +68,7 @@ FrameEncoder::FrameEncoder()
     m_nr = NULL;
     m_tld = NULL;
     m_rows = NULL;
+    m_rowSliceTotalBits = NULL;
     m_top = NULL;
     m_param = NULL;
     m_cuGeoms = NULL;
@@ -107,6 +108,7 @@ void FrameEncoder::destroy()
     delete[] m_outStreams;
     delete[] m_backupStreams;
     X265_FREE(m_sliceBaseRow);
+    X265_FREE(m_rowSliceTotalBits);
     X265_FREE((void*)m_bAllRowsStop);
     X265_FREE((void*)m_vbvResetTriggerRow);
     X265_FREE(m_sliceMaxBlockRow);
@@ -153,9 +155,11 @@ bool FrameEncoder::init(Encoder *top, int numRows, int numCols)
     bool ok = !!m_numRows;
 
     m_sliceBaseRow = X265_MALLOC(uint32_t, m_param->maxSlices + 1);
+    m_rowSliceTotalBits = X265_MALLOC(int64_t, m_param->maxSlices);
     m_bAllRowsStop = X265_MALLOC(bool, m_param->maxSlices);
     m_vbvResetTriggerRow = X265_MALLOC(int, m_param->maxSlices);
     ok &= !!m_sliceBaseRow;
+    ok &= !!m_rowSliceTotalBits;
     m_sliceGroupSize = (uint16_t)(m_numRows + m_param->maxSlices - 1) / m_param->maxSlices;
     uint32_t sliceGroupSizeAccu = (m_numRows << 8) / m_param->maxSlices;    
     uint32_t rowSum = sliceGroupSizeAccu;
@@ -524,8 +528,7 @@ void FrameEncoder::compressFrame(int layer)
     m_completionCount = 0;
     memset((void*)m_bAllRowsStop, 0, sizeof(bool) * m_param->maxSlices);
     memset((void*)m_vbvResetTriggerRow, -1, sizeof(int) * m_param->maxSlices);
-    m_rowSliceTotalBits[0] = 0;
-    m_rowSliceTotalBits[1] = 0;
+    memset(m_rowSliceTotalBits, 0, sizeof(int64_t) * m_param->maxSlices);
 
     m_SSDY[layer] = m_SSDU[layer] = m_SSDV[layer] = 0;
     m_ssim[layer] = 0;
@@ -1096,7 +1099,7 @@ void FrameEncoder::compressFrame(int layer)
                             refpic->m_reconRowFlag[rowIdx].waitForChange(0);
 
                         if ((bUseWeightP || bUseWeightB) && m_mref[l][ref].isWeighted)
-                            m_mref[l][ref].applyWeight(rowIdx, m_numRows, sliceEndRow, sliceId);
+                            m_mref[l][ref].applyWeight(rowIdx + 1, sliceStartRow, sliceEndRow + 1, sliceId);
                     }
                 }
 
@@ -1159,7 +1162,7 @@ void FrameEncoder::compressFrame(int layer)
                             refpic->m_reconRowFlag[rowIdx].waitForChange(0);
 
                         if ((bUseWeightP || bUseWeightB) && m_mref[l][ref].isWeighted)
-                            m_mref[list][ref].applyWeight(rowIdx, m_numRows, m_numRows, 0);
+                            m_mref[list][ref].applyWeight(rowIdx + 1, 0, m_numRows, 0);
                     }
                 }
 
@@ -2223,17 +2226,13 @@ void FrameEncoder::processRowEncoder(int intRow, ThreadLocalData& tld, int layer
 
         if (bLastRowInSlice)
         {
-            for (uint32_t i = endRowInSlicePlus1 - m_filterRowDelay; i < endRowInSlicePlus1; i++)
+            const uint32_t filterRowCount = X265_MIN(m_filterRowDelay, rowInSlice + 1);
+            for (uint32_t i = endRowInSlicePlus1 - filterRowCount; i < endRowInSlicePlus1; i++)
             {
                 enableRowFilter(m_row_to_idx[i]);
             }
-            tryWakeOne();
-        }
-
-        // handle specially case - single row slice
-        if  (bFirstRowInSlice & bLastRowInSlice)
-        {
-            enqueueRowFilter(m_row_to_idx[row]);
+            if (rowInSlice < m_filterRowDelay)
+                enqueueRowFilter(m_row_to_idx[m_sliceBaseRow[sliceId]]);
             tryWakeOne();
         }
     }
