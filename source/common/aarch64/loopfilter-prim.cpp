@@ -62,9 +62,9 @@ static void processSaoCUE0_neon(pixel *rec, int8_t *offsetEo, int width, int8_t 
             {
                 int8x16_t sign_right = signOf_neon(rec + x, rec + x + 1);
                 neg_sign_left = vextq_s8(neg_sign_left, sign_right, 15);
-                int8x16_t edgeType = vaddq_s8(vsubq_s8(sign_right, neg_sign_left), c2);
+                int8x16_t vedgeType = vaddq_s8(vsubq_s8(sign_right, neg_sign_left), c2);
                 neg_sign_left = sign_right;
-                sao_apply_eo16(rec + x, edgeType, tbl);
+                sao_apply_eo16(rec + x, vedgeType, tbl);
             }
             signLeft0 = -vgetq_lane_s8(neg_sign_left, 15);
         }
@@ -74,7 +74,7 @@ static void processSaoCUE0_neon(pixel *rec, int8_t *offsetEo, int width, int8_t 
             int8x8x2_t shifter;
             shifter.val[1][0] = signLeft0;
             static const int8x8_t index = {8, 0, 1, 2, 3, 4, 5, 6};
-            int8x8_t tbl = vld1_s8(offsetEo);
+            int8x8_t tbl8 = vld1_s8(offsetEo);
             for (; (x + 8) <= width; x += 8)
             {
                 uint8x8_t in = vld1_u8(rec + x);
@@ -87,7 +87,7 @@ static void processSaoCUE0_neon(pixel *rec, int8_t *offsetEo, int width, int8_t 
                 int8x8_t edge = vtbl2_s8(shifter, index);
                 int8x8_t vedgeType = vadd_s8(vadd_s8(vsignRight, edge), vdup_n_s8(2));
                 shifter.val[1][0] = tmp[7];
-                int16x8_t t1 = vmovl_s8(vtbl1_s8(tbl, vedgeType));
+                int16x8_t t1 = vmovl_s8(vtbl1_s8(tbl8, vedgeType));
                 t1 = vreinterpretq_s16_u16(vaddw_u8(vreinterpretq_u16_s16(t1),
                                                     in));
                 vst1_u8(rec + x, vqmovun_s16(t1));
