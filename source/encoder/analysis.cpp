@@ -74,6 +74,7 @@ using namespace X265_NS;
  */
 
 Analysis::Analysis()
+    : m_modeDepth()
 {
     m_bTryLossless = false;
     m_bChromaSa8d = false;
@@ -82,11 +83,12 @@ Analysis::Analysis()
     memset(m_modeFlag, 0, sizeof(m_modeFlag));
     memset(m_checkMergeAndSkipOnly, 0, sizeof(m_checkMergeAndSkipOnly));
 
+#if CHECKED_BUILD || _DEBUG
+    /* catch reads without previous writes */
     for (int i = 0; i < NUM_CU_DEPTH; i++)
-    {
-        m_modeDepth[i].bestMode = NULL;
-        memset(m_modeDepth[i].pred, 0, sizeof(m_modeDepth[i].pred));
-    }
+        for (int j = 0; j < MAX_PRED_TYPES; j++)
+            m_modeDepth[i].pred[j].contexts.markInvalid();
+#endif
 
 #ifdef ENABLE_MLCTUPRED
     m_MLCTUPred = NULL;

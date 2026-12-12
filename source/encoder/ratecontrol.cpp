@@ -38,6 +38,8 @@
 #include "ratecontrol.h"
 #include "sei.h"
 
+#include <new>
+
 #define BR_SHIFT  6
 #define CPB_SHIFT 4
 
@@ -830,7 +832,7 @@ bool RateControl::init(const SPS& sps)
                 /* init all to skipped p frames */
                 for (int i = 0; i < m_numEntries; i++)
                 {
-                    RateControlEntry *rce = &m_rce2Pass[i];
+                    RateControlEntry *rce = new (&m_rce2Pass[i]) RateControlEntry();
                     rce->sliceType = P_SLICE;
                     rce->qScale = rce->newQScale = x265_qp2qScale(20);
                     rce->miscBits = m_ncu + 10;
