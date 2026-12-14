@@ -895,7 +895,7 @@ void FrameEncoder::compressFrame(int layer)
 
         if (vui->frameFieldInfoPresentFlag)
         {
-            if (m_frame[layer]->m_picStruct == PIC_STRUCT_AUTO)
+            if (m_frame[layer]->m_picStruct == X265_PIC_STRUCT_AUTO)
             {
                 /* field_seq_flag is 1, so each picture is a single field. Signal
                  * the field pair with pic_struct 9-12 (H.265 Table D.2, pairing in
@@ -907,11 +907,11 @@ void FrameEncoder::compressFrame(int layer)
                  * when a library caller leaves fieldNum at 0, the even POC is. */
                 const bool firstField = slice->m_fieldNum ? (slice->m_fieldNum == 1) : !(slice->m_poc & 1);
                 if (m_param->interlaceMode == 2)      /* bff: first field is the bottom field */
-                    sei->m_picStruct = firstField ? PIC_STRUCT_BOTTOM_NEXTTOP : PIC_STRUCT_TOP_PREVBOTTOM;
+                    sei->m_picStruct = firstField ? X265_PIC_STRUCT_BOTTOM_NEXTTOP : X265_PIC_STRUCT_TOP_PREVBOTTOM;
                 else if (m_param->interlaceMode == 1) /* tff: first field is the top field */
-                    sei->m_picStruct = firstField ? PIC_STRUCT_TOP_NEXTBOTTOM : PIC_STRUCT_BOTTOM_PREVTOP;
+                    sei->m_picStruct = firstField ? X265_PIC_STRUCT_TOP_NEXTBOTTOM : X265_PIC_STRUCT_BOTTOM_PREVTOP;
                 else
-                    sei->m_picStruct = PIC_STRUCT_PROGRESSIVE_FRAME;
+                    sei->m_picStruct = X265_PIC_STRUCT_PROGRESSIVE_FRAME;
             }
             else
                 sei->m_picStruct = m_frame[layer]->m_picStruct;

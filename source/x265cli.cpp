@@ -1371,9 +1371,9 @@ namespace X265_NS {
             return 0;
 
         if (frameDuration == 1)
-            pic_org.picStruct = PIC_STRUCT_PROGRESSIVE_FRAME;
+            pic_org.picStruct = X265_PIC_STRUCT_PROGRESSIVE_FRAME;
         else
-            pic_org.picStruct = PIC_STRUCT_DOUBLING + (frameDuration - 2);
+            pic_org.picStruct = X265_PIC_STRUCT_DOUBLING + (frameDuration - 2);
         return 1;
     }
 
@@ -1413,7 +1413,7 @@ namespace X265_NS {
          * note: 0x78 (TB, BT, TBT, BTB) is currently rejected */
         const uint32_t validPicStructMask = !interlaceMode ? 0x181 : 0x1e06;
 
-        pic_org.picStruct = PIC_STRUCT_AUTO;
+        pic_org.picStruct = X265_PIC_STRUCT_AUTO;
 
         char buff[384];
         while (1)
@@ -1446,7 +1446,7 @@ namespace X265_NS {
             }
             if (num < pic_org.poc)
                 continue;
-            if (pictureStructure < PIC_STRUCT_COUNT)
+            if (pictureStructure < X265_PIC_STRUCT_COUNT)
             {
 #define FFO_STR(interlaced) ((interlaced > 0) ? "interlaced" : "progressive")
                 /* todo: report the frame field coding in the PicTiming SEI source_scan_type.
