@@ -54,7 +54,7 @@
 
 namespace X265_NS {
 const char g_sliceTypeToChar[] = {'B', 'P', 'I'};
-const uint8_t g_deltaToDivisor[PIC_STRUCT_COUNT] = {1, 1, 1, 2, 2, 3, 3, 2, 3, 1, 1, 1, 1};
+const uint8_t g_deltaToDivisor[X265_PIC_STRUCT_COUNT] = {1, 1, 1, 2, 2, 3, 3, 2, 3, 1, 1, 1, 1};
 
 /* Dolby Vision profile specific settings */
 typedef struct
@@ -1647,13 +1647,13 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
                 {
                     if (m_dupBuffer[0]->bDup)
                     {
-                        m_dupBuffer[0]->dupPic->picStruct = PIC_STRUCT_TRIPLING;
+                        m_dupBuffer[0]->dupPic->picStruct = X265_PIC_STRUCT_TRIPLING;
                         m_dupBuffer[0]->bDup = false;
                         read++;
                     }
                     else
                     {
-                        m_dupBuffer[0]->dupPic->picStruct = PIC_STRUCT_DOUBLING;
+                        m_dupBuffer[0]->dupPic->picStruct = X265_PIC_STRUCT_DOUBLING;
                         m_dupBuffer[0]->bDup = true;
                         m_dupBuffer[1]->bOccupied = false;
                         read++;
@@ -1848,16 +1848,16 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
 
             /* picStruct is ignored in VFR: the durations are given by durationInTicks */
             if (inFrame[layer]->m_param->rc.bVfrFlag)
-                inFrame[layer]->m_picStruct = PIC_STRUCT_AUTO;
+                inFrame[layer]->m_picStruct = X265_PIC_STRUCT_AUTO;
             else if (inFrame[layer]->m_param->pictureStructure >= 0)
                 inFrame[layer]->m_picStruct = inFrame[layer]->m_param->pictureStructure;
             else if (inFrame[layer]->m_param->bEmitFrameFieldInfo)
                 inFrame[layer]->m_picStruct = inputPic[0]->picStruct;
             else
-                inFrame[layer]->m_picStruct = PIC_STRUCT_AUTO;
+                inFrame[layer]->m_picStruct = X265_PIC_STRUCT_AUTO;
 
-            if (inFrame[layer]->m_picStruct >= PIC_STRUCT_COUNT)
-                inFrame[layer]->m_picStruct = PIC_STRUCT_AUTO;
+            if (inFrame[layer]->m_picStruct >= X265_PIC_STRUCT_COUNT)
+                inFrame[layer]->m_picStruct = X265_PIC_STRUCT_AUTO;
 
             /* Set up frame timing info for slicetype and ratecontrol and the frame timebase (could change across cvs, if no HRD) */
             if (inFrame[layer]->m_param->bEmitVUITimingInfo)
@@ -1897,9 +1897,9 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
         if (m_param->bEnableFrameDuplication)
         {
             /* A doubled or tripled picture also stands for the duplicates dropped after it */
-            if (inputPic[0]->picStruct == PIC_STRUCT_DOUBLING)
+            if (inputPic[0]->picStruct == X265_PIC_STRUCT_DOUBLING)
                 m_sourcePocNext++;
-            else if (inputPic[0]->picStruct == PIC_STRUCT_TRIPLING)
+            else if (inputPic[0]->picStruct == X265_PIC_STRUCT_TRIPLING)
                 m_sourcePocNext += 2;
         }
         copyUserSEIMessages(inFrame[0], inputPic[0]);
@@ -2025,9 +2025,9 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
             m_param->bUseRcStats = 0;
         }
 
-        if (m_param->bEnableFrameDuplication && ((read < written) || (m_dupBuffer[0]->dupPic->picStruct == PIC_STRUCT_TRIPLING && (read <= written))))
+        if (m_param->bEnableFrameDuplication && ((read < written) || (m_dupBuffer[0]->dupPic->picStruct == X265_PIC_STRUCT_TRIPLING && (read <= written))))
         {
-            if (m_dupBuffer[0]->dupPic->picStruct == PIC_STRUCT_TRIPLING)
+            if (m_dupBuffer[0]->dupPic->picStruct == X265_PIC_STRUCT_TRIPLING)
                 m_dupBuffer[0]->bOccupied = m_dupBuffer[1]->bOccupied = false;
             else
             {
@@ -4710,7 +4710,7 @@ void Encoder::configure(x265_param *p)
     if (p->bEnableTemporalSubLayers)
     {
         // PF, TB and BT have a DeltaToDivisor = 1 and convey a full frame (or pair of fields)
-        if (p->pictureStructure > PIC_STRUCT_PROGRESSIVE_FRAME && p->pictureStructure != PIC_STRUCT_TOP_BOTTOM && p->pictureStructure != PIC_STRUCT_BOTTOM_TOP)
+        if (p->pictureStructure > X265_PIC_STRUCT_PROGRESSIVE_FRAME && p->pictureStructure != X265_PIC_STRUCT_TOP_BOTTOM && p->pictureStructure != X265_PIC_STRUCT_BOTTOM_TOP)
         {
             x265_log(p, X265_LOG_WARNING, "Specified picture structure is not compatible with temporal sub layers. Ignoring the provided pic struct.\n");
             p->pictureStructure = -1;
@@ -4726,7 +4726,7 @@ void Encoder::configure(x265_param *p)
     if (p->pictureStructure >= 0)
     {
         /* reject any configuration that leads to orphaned fields (1, 2, 5, 6, 9, 10, 11, 12) */
-        if (p->pictureStructure >= PIC_STRUCT_COUNT || ((1u << p->pictureStructure) & 0b1111001100110))
+        if (p->pictureStructure >= X265_PIC_STRUCT_COUNT || ((1u << p->pictureStructure) & 0b1111001100110))
         {
             x265_log(p, X265_LOG_WARNING, "Invalid or illegal picture structure, ignoring the user picstruct.\n");
             p->pictureStructure = -1;

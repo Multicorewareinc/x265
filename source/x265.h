@@ -2231,8 +2231,8 @@ typedef struct x265_param
 
     /*
     * Signals picture structure SEI timing message for every frame
-    * picture structure 7 is signalled for frame doubling (PIC_STRUCT_DOUBLING)
-    * picture structure 8 is signalled for frame tripling (PIC_STRUCT_TRIPLING)
+    * picture structure 7 is signalled for frame doubling (X265_PIC_STRUCT_DOUBLING)
+    * picture structure 8 is signalled for frame tripling (X265_PIC_STRUCT_TRIPLING)
     * */
     int       bEnableFrameDuplication;
 
@@ -2892,22 +2892,22 @@ static const char * const x265_api_query_errnames[] = {
  * The enumeration is defined in H.265 Table D.2 */
 typedef enum
 {
-    PIC_STRUCT_PROGRESSIVE_FRAME = 0,
-    PIC_STRUCT_FIELD_TOP    = 1,
-    PIC_STRUCT_FIELD_BOTTOM = 2,
-    PIC_STRUCT_TOP_BOTTOM   = 3,
-    PIC_STRUCT_BOTTOM_TOP   = 4,
-    PIC_STRUCT_TOP_BOTTOM_TOP    = 5,
-    PIC_STRUCT_BOTTOM_TOP_BOTTOM = 6,
-    PIC_STRUCT_DOUBLING    = 7,
-    PIC_STRUCT_TRIPLING    = 8,
-    PIC_STRUCT_TOP_PREVBOTTOM = 9,
-    PIC_STRUCT_BOTTOM_PREVTOP = 10,
-    PIC_STRUCT_TOP_NEXTBOTTOM = 11,
-    PIC_STRUCT_BOTTOM_NEXTTOP = 12,
-    PIC_STRUCT_COUNT,
-    PIC_STRUCT_AUTO = PIC_STRUCT_PROGRESSIVE_FRAME,
-} PicStruct;
+    X265_PIC_STRUCT_PROGRESSIVE_FRAME = 0,
+    X265_PIC_STRUCT_FIELD_TOP    = 1,
+    X265_PIC_STRUCT_FIELD_BOTTOM = 2,
+    X265_PIC_STRUCT_TOP_BOTTOM   = 3,
+    X265_PIC_STRUCT_BOTTOM_TOP   = 4,
+    X265_PIC_STRUCT_TOP_BOTTOM_TOP    = 5,
+    X265_PIC_STRUCT_BOTTOM_TOP_BOTTOM = 6,
+    X265_PIC_STRUCT_DOUBLING    = 7,
+    X265_PIC_STRUCT_TRIPLING    = 8,
+    X265_PIC_STRUCT_TOP_PREVBOTTOM = 9,
+    X265_PIC_STRUCT_BOTTOM_PREVTOP = 10,
+    X265_PIC_STRUCT_TOP_NEXTBOTTOM = 11,
+    X265_PIC_STRUCT_BOTTOM_NEXTTOP = 12,
+    X265_PIC_STRUCT_COUNT,
+    X265_PIC_STRUCT_AUTO = X265_PIC_STRUCT_PROGRESSIVE_FRAME,
+} x265_pic_struct;
 
 #ifdef __cplusplus
 }
