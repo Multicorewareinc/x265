@@ -48,7 +48,7 @@ Executable Options
 	along with the compilation platform, build information and supported cpu capabilities.
 
 	In case of release tar balls version information is partly derived from configuration file *x265Version.txt*
-	.. seeAlso::  For more information on how to configure the version file please refer to `<https://bitbucket.org/multicoreware/x265_git/wiki/Home>`_  and Contribute pages for updates specific
+	.. seeAlso::  For more information on how to configure the version file please refer to `<https://github.com/Multicorewareinc/x265/wiki>`_  and Contribute pages for updates specific
 	release and version control management.
 
 	**Example:**

@@ -43,10 +43,10 @@ developers.  x265 leverages many of the outstanding video encoding
 features and optimizations from the x264 AVC encoder project.
 
 The x265 software is available for free under the GNU GPL 2 license,
-from https://bitbucket.org/multicoreware/x265_git.  For commercial companies
+from https://github.com/Multicorewareinc/x265.  For commercial companies
 that wish to distribute x265 without being subject to the open source
 requirements of the GPL 2 license, commercial licenses are available
-with competitive terms.  Contact license @ x265.com to inquire about
+with competitive terms.  Contact x265@multicorewareinc.com to inquire about
 commercial license terms.  
 
 While x265 is primarily designed as a video encoder software library, a
@@ -61,7 +61,7 @@ The x265 software is owned and copyrighted by MulticoreWare, Inc.
 MulticoreWare is committed to offering the x265 software under the GNU
 GPL v2 license.  Companies who do not wish to integrate the x265
 Software in their products under the terms of the GPL license can
-contact MulticoreWare (license @ x265.com) to obtain a commercial
+contact MulticoreWare (x265@multicorewareinc.com) to obtain a commercial
 license agreement.  Companies who use x265 under the GPL may also wish
 to work with MulticoreWare to accelerate the development of specific
 features or optimized support for specific hardware or software
