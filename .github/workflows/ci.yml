@@ -455,6 +455,7 @@ jobs:
           test -f x265 && echo "10-bit CLI OK (${{ matrix.config }})"
           ./x265 --version
           ./test/TestBench
+          ./test/WeightedRowsTest
 
       # ── 12-bit ─────────────────────────────────────────────────────────────
       - name: Build 12-bit
