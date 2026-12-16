@@ -2323,7 +2323,14 @@ void Lookahead::slicetypeDecide()
             if (frm.bIsFadeEnd){
                 frm.sliceType = m_param->bOpenGOP && m_lastKeyframe >= 0 ? X265_TYPE_I : X265_TYPE_IDR;
             }
-            if (bSecondField && frm.frameNum != (m_param->chunkStart - 1) && frm.frameNum != m_param->chunkEnd &&
+            /* Interlaced: a scenecut on a second field is a cut between the two fields of a
+             * frame. Code the field as an intra picture that is not a keyframe (a trailing
+             * picture with I slices), as for a scenecut before --min-keyint: the new scene is
+             * intra coded once, and the next keyframe comes from the keyframe interval. */
+            const bool bSecondFieldCut =
+                bSecondField && frm.bScenecut && frm.sliceType == X265_TYPE_I && frm.sliceTypeReq == X265_TYPE_AUTO;
+            if (bSecondField && !bSecondFieldCut && frm.frameNum != (m_param->chunkStart - 1) &&
+                frm.frameNum != m_param->chunkEnd &&
                 (frm.sliceType == X265_TYPE_IDR ||
                  (frm.sliceType == X265_TYPE_I && keyintTicksDelta > m_param->keyframeMin)))
             {
@@ -2357,7 +2364,8 @@ void Lookahead::slicetypeDecide()
                         frm.sliceType = X265_TYPE_IDR;
                 }
             }
-            if ((frm.sliceType == X265_TYPE_I && keyintTicksDelta > m_param->keyframeMin) || (frm.frameNum == (m_param->chunkStart - 1)) || (frm.frameNum == m_param->chunkEnd))
+            if ((frm.sliceType == X265_TYPE_I && keyintTicksDelta > m_param->keyframeMin && !bSecondFieldCut) ||
+                (frm.frameNum == (m_param->chunkStart - 1)) || (frm.frameNum == m_param->chunkEnd))
             {
                 if (m_param->bOpenGOP)
                 {

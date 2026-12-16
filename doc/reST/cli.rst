@@ -636,9 +636,12 @@ frame counts) are only applicable to the CLI application.
 	decoder starting at a keyframe gets both fields of that frame: the
 	second field follows the keyframe in decoding and output order and is
 	predicted from it or from later pictures. The RADL pictures of an IDR
-	are whole frames as well. A scenecut or a forced frame type on a
-	second field moves the keyframe to the next field, where it replaces
-	a frame type forced for that field. :option:`--chunk-start`,
+	are whole frames as well. A scenecut on a second field, a cut between
+	the two fields of a frame, is coded as an intra picture that is not a
+	keyframe, like a scenecut closer than :option:`--min-keyint` to the
+	previous keyframe. A frame type forced on a second field moves the
+	keyframe to the next field, where it replaces a frame type forced for
+	that field. :option:`--chunk-start`,
 	:option:`--chunk-end` and zone starts count fields, are used as given
 	and should be first fields.
 
