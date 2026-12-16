@@ -186,9 +186,13 @@ namespace X265_NS {
         H0("\nSlice decision options:\n");
         H0("   --[no-]open-gop               Enable open-GOP, allows I slices to be non-IDR. Default %s\n", OPT(param->bOpenGOP));
         H0("   --cra-nal                     Force nal type to CRA to all frames except the first frame, works only with keyint 1. Default %s\n", OPT(param->craNal));
-        H0("-I/--keyint <integer|float>(s)     Max IDR period in clock ticks, or in seconds with an 's' suffix (e.g. 2.5s). -1 for infinite-gop. Default %d, %gs with --vfr-file\n", param->keyframeMax, VFR_DEFAULT_KEYINT_SECS);
-        H0("-i/--min-keyint <integer|float>(s) Scenecuts closer together than this are coded as I, not IDR. Ticks, or seconds with an 's' suffix. Default: auto\n");
-        H0("   --gop-lookahead <integer>     Extends gop boundary if a scenecut is found within this from keyint boundary. Default 0\n");
+        H0("-I/--keyint <integer|float>(s)     Max IDR period in clock ticks (frames with --interlace), or in seconds "
+           "with an 's' suffix (e.g. 2.5s). -1 for infinite-gop. Default %d, %gs with --vfr-file\n",
+           param->keyframeMax, VFR_DEFAULT_KEYINT_SECS);
+        H0("-i/--min-keyint <integer|float>(s) Scenecuts closer together than this are coded as I, not IDR. Ticks "
+           "(frames with --interlace), or seconds with an 's' suffix. Default: auto\n");
+        H0("   --gop-lookahead <integer>     Extends gop boundary if a scenecut is found within this from keyint "
+           "boundary (frames with --interlace). Default 0\n");
         H0("   --no-scenecut                 Disable adaptive I-frame decision\n");
         H0("   --scenecut <integer>          How aggressively to insert extra I-frames. Default %d\n", param->scenecutThreshold);
         H1("   --scenecut-bias <0..100.0>    Bias for scenecut detection. Default %.2f\n", param->scenecutBias);
@@ -202,12 +206,16 @@ namespace X265_NS {
         H1("                                 3 - Bidirectional masking\n");
         H1("   --masking-strength <string>   Comma separated values which specify the duration and offset for the QP increment for inter-frames when scenecut-aware-qp is enabled.\n");
         H1("   --scenecut-qp-config <file>   File containing scenecut-aware-qp mode, window duration and offsets settings required for the masking. Works only with --pass 2\n");
-        H0("   --radl <integer>              Number of RADL pictures allowed in front of IDR. Default %d\n", param->radl);
+        H0("   --radl <integer>              Number of RADL pictures allowed in front of IDR (frames with "
+           "--interlace). Default %d\n",
+           param->radl);
         H0("   --intra-refresh               Use Periodic Intra Refresh instead of IDR frames\n");
         H0("   --rc-lookahead <integer>      Number of frames for frame-type lookahead (determines encoder latency) Default %d\n", param->lookaheadDepth);
         H1("   --lookahead-slices <0..16>    Number of slices to use per lookahead cost estimate. Default %d\n", param->lookaheadSlices);
         H0("   --lookahead-threads <integer> Number of threads to be dedicated to perform lookahead only. Default %d\n", param->lookaheadThreads);
-        H0("-b/--bframes <0..16>             Maximum number of consecutive b-frames. Default %d\n", param->bframes);
+        H0("-b/--bframes <0..16>             Maximum number of consecutive b-frames (0..8 frames with --interlace). "
+           "Default %d\n",
+           param->bframes);
         H1("   --bframe-bias <integer>       Bias towards B frame decisions. Default %d\n", param->bFrameBias);
         H0("   --b-adapt <0..2>              0 - none, 1 - fast, 2 - full (trellis) adaptive B frame scheduling. Default %d\n", param->bFrameAdaptive);
         H0("   --b-pyramid <0..2>            Use B-frames as references. 0 - none, 1 - normal, 2 - hierarchical. Default %d\n", param->bBPyramid);
@@ -606,7 +614,9 @@ namespace X265_NS {
                 x265_log(param, X265_LOG_ERROR, "--%s in seconds requires a frame rate (--fps).\n", name);
                 return false;
             }
-            const double ticks = secs * param->fpsNum / param->fpsDenom;
+            /* with --interlace keyint counts frames: field input has two ticks per frame */
+            const double ticks =
+                secs * param->fpsNum / param->fpsDenom / (param->interlaceMode && !param->bField ? 2 : 1);
             if (!(ticks < INT_MAX))
             {
                 x265_log(param, X265_LOG_ERROR, "--%s %gs is too large for the %u/%u timescale.\n", name, secs, param->fpsNum, param->fpsDenom);

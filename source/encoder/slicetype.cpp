@@ -2374,14 +2374,11 @@ void Lookahead::slicetypeDecide()
                 else
                     frm.sliceType = X265_TYPE_IDR;
             }
-            /* Interlaced: the RADL pictures of a scenecut are whole frames, so that the IDR
-             * that follows them is a first field again. An odd count is reduced by one. */
-            const int scenecutRadl = fieldPos == 1 ? m_param->radl & ~1 : m_param->radl;
-            if (frm.sliceType == X265_TYPE_IDR && frm.bScenecut && isClosedGopRadl && scenecutRadl)
+            if (frm.sliceType == X265_TYPE_IDR && frm.bScenecut && isClosedGopRadl)
             {
-                for (int i = bframes; i < bframes + scenecutRadl; i++)
+                for (int i = bframes; i < bframes + m_param->radl; i++)
                     list[i]->m_lowres.sliceType = X265_TYPE_B;
-                list[(bframes + scenecutRadl)]->m_lowres.sliceType = X265_TYPE_IDR;
+                list[(bframes + m_param->radl)]->m_lowres.sliceType = X265_TYPE_IDR;
             }
             if (frm.sliceType == X265_TYPE_IDR)
             {
