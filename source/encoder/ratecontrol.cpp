@@ -2973,7 +2973,7 @@ void RateControl::updateVbvPlan(Encoder* enc)
     enc->updateVbvPlan(this);
 }
 
-double RateControl::predictSize(Predictor *p, double q, double var)
+double RateControl::predictSize(const Predictor *p, double q, double var)
 {
     return (p->coeff * var + p->offset) / (q * p->count);
 }
@@ -3246,7 +3246,8 @@ double RateControl::clipQscale(Frame* curFrame, RateControlEntry* rce, double q)
     return x265_clip3(lmin, lmax, q);
 }
 
-double RateControl::predictRowsSizeSum(Frame* curFrame, RateControlEntry* rce, double qpVbv, int32_t& encodedBitsSoFar)
+double RateControl::predictRowsSizeSum(Frame *curFrame, const Predictor rowPred[2], double qpVbv,
+                                       int32_t &encodedBitsSoFar)
 {
     uint32_t rowSatdCostSoFar = 0, totalSatdBits = 0;
     encodedBitsSoFar = 0;
@@ -3267,7 +3268,7 @@ double RateControl::predictRowsSizeSum(Frame* curFrame, RateControlEntry* rce, d
         satdCostForPendingCus >>= X265_DEPTH - 8;
         if (satdCostForPendingCus  > 0)
         {
-            double pred_s = predictSize(rce->rowPred[0], qScale, satdCostForPendingCus);
+            double pred_s = predictSize(&rowPred[0], qScale, satdCostForPendingCus);
             uint32_t refRowSatdCost = 0, refRowBits = 0, intraCostForPendingCus = 0;
             double refQScale = 0;
 
@@ -3317,7 +3318,7 @@ double RateControl::predictRowsSizeSum(Frame* curFrame, RateControlEntry* rce, d
                 intraCostForPendingCus = curEncData.m_rowStat[row].intraSatdForVbv - curEncData.m_rowStat[row].rowIntraSatd;
                 intraCostForPendingCus >>= X265_DEPTH - 8;
                 /* Our QP is lower than the reference! */
-                double pred_intra = predictSize(rce->rowPred[1], qScale, intraCostForPendingCus);
+                double pred_intra = predictSize(&rowPred[1], qScale, intraCostForPendingCus);
                 /* Sum: better to overestimate than underestimate by using only one of the two predictors. */
                 totalSatdBits += (int32_t)(pred_intra + pred_s);
             }
@@ -3331,23 +3332,24 @@ double RateControl::predictRowsSizeSum(Frame* curFrame, RateControlEntry* rce, d
 
 int RateControl::rowVbvRateControl(Frame* curFrame, uint32_t row, RateControlEntry* rce, double& qpVbv, uint32_t* m_sliceBaseRow, uint32_t sliceId)
 {
-    ScopedSpinLock lock(rce->m_rateControlEntryLock);
     FrameData& curEncData = *curFrame->m_encData;
     double qScaleVbv = x265_qp2qScale(qpVbv);
     uint64_t rowSatdCost = curEncData.m_rowStat[row].rowSatd;
     double encodedBits = curEncData.m_rowStat[row].encodedBits;
 
     rowSatdCost >>= X265_DEPTH - 8;
-    updatePredictor(rce->rowPred[0], qScaleVbv, (double)rowSatdCost, encodedBits);
-    if (curEncData.m_slice->m_sliceType != I_SLICE && !m_param->rc.bEnableConstVbv)
+    const bool updateIntra = curEncData.m_slice->m_sliceType != I_SLICE && !m_param->rc.bEnableConstVbv &&
+                             qpVbv < curEncData.m_slice->m_refFrameList[0][0]->m_encData->m_rowStat[row].rowQp;
+    const uint32_t intraRowSatdCost = updateIntra ? curEncData.m_rowStat[row].rowIntraSatd >> (X265_DEPTH - 8) : 0;
+
+    Predictor rowPred[2];
     {
-        Frame* refFrame = curEncData.m_slice->m_refFrameList[0][0];
-        if (qpVbv < refFrame->m_encData->m_rowStat[row].rowQp)
-        {
-            uint64_t intraRowSatdCost = curEncData.m_rowStat[row].rowIntraSatd;
-            intraRowSatdCost >>= X265_DEPTH - 8;
+        ScopedSpinLock lock(rce->m_rateControlEntryLock);
+        updatePredictor(rce->rowPred[0], qScaleVbv, (double)rowSatdCost, encodedBits);
+        if (updateIntra)
             updatePredictor(rce->rowPred[1], qScaleVbv, (double)intraRowSatdCost, encodedBits);
-        }
+        rowPred[0] = *rce->rowPred[0];
+        rowPred[1] = *rce->rowPred[1];
     }
 
     int canReencodeRow = 1;
@@ -3374,7 +3376,7 @@ int RateControl::rowVbvRateControl(Frame* curFrame, uint32_t row, RateControlEnt
         /* More threads means we have to be more cautious in letting ratecontrol use up extra bits. */
         double rcTol = bufferLeftPlanned / m_param->frameNumThreads * m_rateTolerance;
         int32_t encodedBitsSoFar = 0;
-        double accFrameBits = predictRowsSizeSum(curFrame, rce, qpVbv, encodedBitsSoFar);
+        double accFrameBits = predictRowsSizeSum(curFrame, rowPred, qpVbv, encodedBitsSoFar);
         double vbvEndBias = 0.95;
 
         /* * Don't increase the row QPs until a sufficent amount of the bits of
@@ -3406,7 +3408,7 @@ int RateControl::rowVbvRateControl(Frame* curFrame, uint32_t row, RateControlEnt
                    && (!m_param->rc.bStrictCbr ? 1 : abrOvershoot > 0.1)))
         {
             qpVbv += stepSize;
-            accFrameBits = predictRowsSizeSum(curFrame, rce, qpVbv, encodedBitsSoFar);
+            accFrameBits = predictRowsSizeSum(curFrame, rowPred, qpVbv, encodedBitsSoFar);
             abrOvershoot = (accFrameBits + totalBits - wantedBits) / totalBitsNeeded;
         }
 
@@ -3419,7 +3421,7 @@ int RateControl::rowVbvRateControl(Frame* curFrame, uint32_t row, RateControlEnt
                    && (!m_param->rc.bStrictCbr ? 1 : abrOvershoot < 0)))
         {
             qpVbv -= stepSize;
-            accFrameBits = predictRowsSizeSum(curFrame, rce, qpVbv, encodedBitsSoFar);
+            accFrameBits = predictRowsSizeSum(curFrame, rowPred, qpVbv, encodedBitsSoFar);
             abrOvershoot = (accFrameBits + totalBits - wantedBits) / totalBitsNeeded;
         }
 
@@ -3430,14 +3432,14 @@ int RateControl::rowVbvRateControl(Frame* curFrame, uint32_t row, RateControlEnt
                    (timeDone > 0.75 && abrOvershoot > 0))
             {
                 qpVbv += stepSize;
-                accFrameBits = predictRowsSizeSum(curFrame, rce, qpVbv, encodedBitsSoFar);
+                accFrameBits = predictRowsSizeSum(curFrame, rowPred, qpVbv, encodedBitsSoFar);
                 abrOvershoot = (accFrameBits + totalBits - wantedBits) / totalBitsNeeded;
             }
             if (qpVbv > curEncData.m_rowStat[0].rowQp &&
                 abrOvershoot < -0.1 && timeDone > 0.5 && accFrameBits < rce->frameSizePlanned - rcTol)
             {
                 qpVbv -= stepSize;
-                accFrameBits = predictRowsSizeSum(curFrame, rce, qpVbv, encodedBitsSoFar);
+                accFrameBits = predictRowsSizeSum(curFrame, rowPred, qpVbv, encodedBitsSoFar);
             }
         }
 
@@ -3447,7 +3449,7 @@ int RateControl::rowVbvRateControl(Frame* curFrame, uint32_t row, RateControlEnt
                    (rce->frameSizeMaximum - accFrameBits < rce->frameSizeMaximum * maxFrameError)))
         {
             qpVbv += stepSize;
-            accFrameBits = predictRowsSizeSum(curFrame, rce, qpVbv, encodedBitsSoFar);
+            accFrameBits = predictRowsSizeSum(curFrame, rowPred, qpVbv, encodedBitsSoFar);
         }
 
         rce->frameSizeEstimated = accFrameBits;
@@ -3471,11 +3473,12 @@ int RateControl::rowVbvRateControl(Frame* curFrame, uint32_t row, RateControlEnt
     else
     {
         int32_t encodedBitsSoFar = 0;
-        rce->frameSizeEstimated = predictRowsSizeSum(curFrame, rce, qpVbv, encodedBitsSoFar);
+        const double accFrameBits = predictRowsSizeSum(curFrame, rowPred, qpVbv, encodedBitsSoFar);
+        rce->frameSizeEstimated = accFrameBits;
 
         /* Last-ditch attempt: if the last row of the frame underflowed the VBV,
          * try again. */
-        if ((rce->frameSizeEstimated > (rce->bufferFill - m_bufferRate * rce->cpbDuration * maxFrameError) &&
+        if ((accFrameBits > (rce->bufferFill - m_bufferRate * rce->cpbDuration * maxFrameError) &&
              qpVbv < qpMax && canReencodeRow))
         {
             qpVbv = qpMax;
