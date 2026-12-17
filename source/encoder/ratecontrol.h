@@ -345,9 +345,9 @@ protected:
     double clipQscale2Pass(RateControlEntry* rce, double q);
     double clipQscale(Frame* pic, RateControlEntry* rce, double q);
     void   updateVbvPlan(Encoder* enc);
-    double predictSize(Predictor *p, double q, double var);
+    double predictSize(const Predictor *p, double q, double var);
     void   checkAndResetABR(RateControlEntry* rce, bool isFrameDone);
-    double predictRowsSizeSum(Frame* pic, RateControlEntry* rce, double qpm, int32_t& encodedBits);
+    double predictRowsSizeSum(Frame *curFrame, const Predictor rowPred[2], double qpVbv, int32_t &encodedBitsSoFar);
     bool   analyseABR2Pass(uint64_t allAvailableBits);
     void   initFramePredictors();
     double getDiffLimitedQScale(RateControlEntry *rce, double q);
