@@ -58,6 +58,9 @@ n14: dq 0x249214109d5d1c88
 SECTION .text
 
 cextern_naked puts
+%if FORMAT_ELF && ARCH_X86_64 == 0
+extern _GLOBAL_OFFSET_TABLE_
+%endif
 
 ; max number of args used by any x265 asm function.
 ; (max_args % 4) must equal 3 for stack alignment
@@ -198,16 +201,27 @@ cglobal checkasm_call, 1,7
     or   r5, r6
     or   r3, r5
     jz .ok
-    mov  r3, eax
-    mov  r4, edx
+    mov  r4, eax
+    mov  r5, edx
+%if FORMAT_ELF
+    ; PIC: the PLT expects the GOT address in ebx
+    call .get_got
+.get_got:
+    pop  ebx
+    add  ebx, _GLOBAL_OFFSET_TABLE_ + $$ - .get_got wrt ..gotpc
+    lea  r1, [ebx + error_message wrt ..gotoff]
+    push r1
+    call puts wrt ..plt
+%else
     lea  r1, [error_message]
     push r1
     call puts
+%endif
     add  esp, 4
     mov  r1, r1m
     mov  dword [r1], 0
-    mov  edx, r4
-    mov  eax, r3
+    mov  edx, r5
+    mov  eax, r4
 .ok:
     REP_RET
 
