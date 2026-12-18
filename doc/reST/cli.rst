@@ -626,6 +626,31 @@ frame counts) are only applicable to the CLI application.
 	interlaced content, not a progressive frame carried as two fields
 	(PsF), which would need source_scan_type 1.
 
+	:option:`--keyint`, :option:`--min-keyint`, :option:`--bframes`,
+	:option:`--radl`, :option:`--rc-lookahead` and
+	:option:`--gop-lookahead` count frames, not fields. The encoder works
+	on fields and doubles these values, so its log and the encoder info
+	SEI show twice the values given.
+
+	Keyframes are placed on the first field of a frame only, so that a
+	decoder starting at a keyframe gets both fields of that frame: the
+	second field follows the keyframe in decoding and output order and is
+	predicted from it or from later pictures. The RADL pictures of an IDR
+	are whole frames as well. A scenecut on a second field, a cut between
+	the two fields of a frame, is coded as an intra picture that is not a
+	keyframe, like a scenecut closer than :option:`--min-keyint` to the
+	previous keyframe. A frame type forced on a second field moves the
+	keyframe to the next field, where it replaces a frame type forced for
+	that field. :option:`--chunk-start`,
+	:option:`--chunk-end` and zone starts count fields, are used as given
+	and should be first fields.
+
+	All-intra coding (:option:`--keyint` 1) is the exception, and the
+	encoder warns about it. Every field is a keyframe there, as the intra
+	profiles require, so a decoder can start on the second field of a
+	frame. Every field is also an IDR that restarts the picture order
+	count, unless :option:`--cra-nal` is used.
+
 .. option:: --frame-dup, --no-frame-dup
 
 	Enable Adaptive Frame duplication. Replaces 2-3 near-identical frames with one 
@@ -1595,6 +1620,8 @@ Slice decision options
 
 	A frame is a single clock tick in constant frame rate streams. With
 	:option:`--pic-struct`, :option:`--psfile` or :option:`--frame-dup`, a frame can last up to 3 clock ticks.
+	With :option:`--interlace` the value counts frames, and keyframes are
+	placed on the first field of a frame only.
 
 	The value is inferred to be seconds if it has a 's' suffix, e.g. 10s, 1.5s
 
@@ -1603,6 +1630,7 @@ Slice decision options
 	Minimum GOP size, in clock ticks. Scenecuts beyond this interval are coded
 	as new keyframes, while scenecuts closer together are coded as I or P. For
 	fixed keyframe interval, set value to be equal to :option:`--keyint`.
+	With :option:`--interlace` the value counts frames.
 
 	Akin to keyint, it can also be specified in seconds with a 's' suffix.
 
@@ -1635,6 +1663,7 @@ Slice decision options
 	If enabled for closed gop interval, in case of :option:`--hist-scenecut` inserts RADL at every hard scenecut
 	whereas for the :option:`--scenecut`, inserts RADL at every scenecut.
 	Recommended value is 2-3. Default 0 (disabled).
+	With :option:`--interlace` the value counts frames.
 	
 	**Range of values:** Between 0 and `--bframes`
 
@@ -1664,7 +1693,8 @@ Slice decision options
 	buffer the more accurate scenecut decisions will be, and the more
 	effective cutree will be at improving adaptive quant. Having a
 	lookahead larger than the max keyframe interval is not helpful.
-	Default 20
+	With :option:`--interlace` the value counts frames, and a value
+	above 125 is reduced to 125. Default 20
 
 	**Range of values:** Between the maximum consecutive bframe count (:option:`--bframes`) and 250
 
@@ -1672,7 +1702,8 @@ Slice decision options
 
 	Number of frames for GOP boundary decision lookahead. If a scenecut frame is found
 	within this from the gop boundary set by `--keyint`, the GOP will be extended until such a point,
-	otherwise the GOP will be terminated as set by `--keyint`. Default 0.
+	otherwise the GOP will be terminated as set by `--keyint`.
+	With :option:`--interlace` the value counts frames. Default 0.
 
 	**Range of values:** Between 0 and (`--rc-lookahead` - mini-GOP length)
 
@@ -1734,7 +1765,9 @@ Slice decision options
 	force all P/I low-latency encodes. Default 4. This parameter has a
 	quadratic effect on the amount of memory allocated and the amount of
 	work performed by the full trellis version of :option:`--b-adapt`
-	lookahead.
+	lookahead. With :option:`--interlace` the value counts frames, and
+	the lookahead codes up to twice as many B fields in a row. A value
+	above 8 is reduced to 8 there.
 
 .. option:: --bframe-bias <integer>
 
