@@ -646,11 +646,12 @@ ThreadPool* ThreadPool::allocThreadPools(x265_param* p, int& numPools, int& numT
             }
             if (numNumaNodes > 1)
             {
-                char *nodesstr = new char[64 * strlen(",63") + 1];
+                const int nodesstrSize = 64 * (int)strlen(",63") + 1;
+                char *nodesstr = new char[nodesstrSize];
                 int len = 0;
                 for (int j = 0; j < 64; j++)
                     if ((nodeMaskPerPool[node] >> j) & 1)
-                        len += snprintf(nodesstr + len, sizeof(nodesstr) - len, ",%d", j);
+                        len += snprintf(nodesstr + len, nodesstrSize - len, ",%d", j);
                 x265_log(p, X265_LOG_INFO, "Thread pool %d using %d threads on numa nodes %s\n", i, numThreads, nodesstr + 1);
                 delete[] nodesstr;
             }
