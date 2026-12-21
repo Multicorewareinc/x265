@@ -843,7 +843,7 @@ void FrameEncoder::compressFrame(int layer)
     for (uint32_t i = 0; i < numSubstreams; i++)
     {
         m_outStreams[i].resetBits();
-        m_rows[i].rowGoOnCoder.setBitstream(slice->m_bUseSao ? NULL : &m_outStreams[i]);
+        m_rows[i].rowGoOnCoder.setBitstream(slice->deferSliceCoding() ? NULL : &m_outStreams[i]);
     }
 
     /* In single SEI NAL mode the SEI messages of this access unit are collected in m_bs, which still holds the
@@ -1290,8 +1290,7 @@ void FrameEncoder::compressFrame(int layer)
     m_entropyCoder.load(m_initSliceContext);
     m_entropyCoder.setBitstream(&m_bs);
 
-    // finish encode of each CTU row, only required when SAO is enabled
-    if (slice->m_bUseSao)
+    if (slice->deferSliceCoding())
         encodeSlice(0, layer);
 
     m_entropyCoder.setBitstream(&m_bs);
@@ -1851,8 +1850,6 @@ void FrameEncoder::processRowEncoder(int intRow, ThreadLocalData& tld, int layer
         m_totalActiveWorkerCount.fetchAdd(m_activeWorkerCount);
         ATOMIC_INC(&m_activeWorkerCountSamples);
 
-        /* advance top-level row coder to include the context of this CTU.
-         * if SAO is disabled, rowCoder writes the final CTU bitstream */
         rowCoder.encodeCTU(*ctu, m_cuGeoms[m_ctuGeomMap[cuAddr]]);
 
         if (m_param->bEnableWavefront && col == 1)
@@ -2176,11 +2173,8 @@ void FrameEncoder::processRowEncoder(int intRow, ThreadLocalData& tld, int layer
         }
     }
 
-    /* flush row bitstream (if WPP and no SAO) or flush frame if no WPP and no SAO */
-    /* end_of_sub_stream_one_bit / end_of_slice_segment_flag */
-       if (!slice->m_bUseSao && (m_param->bEnableWavefront || bLastRowInSlice))
-               rowCoder.finishSlice();
-
+    if (!slice->deferSliceCoding() && (slice->m_pps->bEntropyCodingSyncEnabled || bLastRowInSlice))
+        rowCoder.finishSlice();
 
     /* Processing left Deblock block with current threading */
     if (((int)m_frameFilter.m_bUseDeblock | slice->m_bUseSao) & (rowInSlice >= 2))

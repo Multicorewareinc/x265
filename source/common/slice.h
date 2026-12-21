@@ -470,6 +470,10 @@ public:
     }
     bool isIRAP() const   { return m_nalUnitType >= 16 && m_nalUnitType <= 23; }
 
+    bool isSingleStreamWavefront() const { return m_param->bEnableWavefront && !m_pps->bEntropyCodingSyncEnabled; }
+
+    bool deferSliceCoding() const { return m_bUseSao || isSingleStreamWavefront(); }
+
     bool isIntra()  const { return m_sliceType == I_SLICE; }
 
     bool isInterB() const { return m_sliceType == B_SLICE; }
