@@ -830,7 +830,8 @@ void FrameEncoder::compressFrame(int layer)
     // reset slice counter for rate control update
     m_sliceCnt = 0;
 
-    uint32_t numSubstreams = m_param->bEnableWavefront ? slice->m_sps->numCuInHeight : m_param->maxSlices;
+    const bool rowStreams = slice->m_pps->bEntropyCodingSyncEnabled;
+    const uint32_t numSubstreams = rowStreams ? m_numRows : m_param->maxSlices;
     X265_CHECK(m_param->bEnableWavefront || (m_param->maxSlices == 1), "Multiple slices without WPP unsupport now!");
     if (!m_outStreams)
     {
@@ -838,22 +839,11 @@ void FrameEncoder::compressFrame(int layer)
         if (!m_param->bEnableWavefront)
             m_backupStreams = new Bitstream[numSubstreams];
         m_substreamSizes = X265_MALLOC(uint32_t, numSubstreams);
-        if (!slice->m_bUseSao)
-        {
-            for (uint32_t i = 0; i < numSubstreams; i++)
-                m_rows[i].rowGoOnCoder.setBitstream(&m_outStreams[i]);
-        }
     }
-    else
+    for (uint32_t i = 0; i < numSubstreams; i++)
     {
-        for (uint32_t i = 0; i < numSubstreams; i++)
-        {
-            m_outStreams[i].resetBits();
-            if (!slice->m_bUseSao)
-                m_rows[i].rowGoOnCoder.setBitstream(&m_outStreams[i]);
-            else
-                m_rows[i].rowGoOnCoder.setBitstream(NULL);
-        }
+        m_outStreams[i].resetBits();
+        m_rows[i].rowGoOnCoder.setBitstream(slice->m_bUseSao ? NULL : &m_outStreams[i]);
     }
 
     /* In single SEI NAL mode the SEI messages of this access unit are collected in m_bs, which still holds the
@@ -1327,13 +1317,13 @@ void FrameEncoder::compressFrame(int layer)
             while(nextSliceRow < m_numRows && m_rows[nextSliceRow].sliceId == sliceId)
                 nextSliceRow++;
 
-            // serialize each row, record final lengths in slice header
-            uint32_t maxStreamSize = m_nalList.serializeSubstreams(&m_substreamSizes[prevSliceRow], (nextSliceRow - prevSliceRow), &m_outStreams[prevSliceRow]);
+            const uint32_t firstStream = rowStreams ? prevSliceRow : sliceId;
+            const uint32_t streamCount = rowStreams ? nextSliceRow - prevSliceRow : 1;
+            uint32_t maxStreamSize = m_nalList.serializeSubstreams(&m_substreamSizes[firstStream], streamCount, &m_outStreams[firstStream]);
 
-            // complete the slice header by writing WPP row-starts
             m_entropyCoder.setBitstream(&m_bs);
-            if (slice->m_pps->bEntropyCodingSyncEnabled)
-                m_entropyCoder.codeSliceHeaderWPPEntryPoints(&m_substreamSizes[prevSliceRow], (nextSliceRow - prevSliceRow - 1), maxStreamSize);
+            if (rowStreams)
+                m_entropyCoder.codeSliceHeaderWPPEntryPoints(&m_substreamSizes[firstStream], streamCount - 1, maxStreamSize);
 
             m_bs.writeByteAlignment();
 
@@ -1354,8 +1344,8 @@ void FrameEncoder::compressFrame(int layer)
 
         // complete the slice header by writing WPP row-starts
         m_entropyCoder.setBitstream(&m_bs);
-        if (slice->m_pps->bEntropyCodingSyncEnabled)
-            m_entropyCoder.codeSliceHeaderWPPEntryPoints(m_substreamSizes, (slice->m_sps->numCuInHeight - 1), maxStreamSize);
+        if (rowStreams)
+            m_entropyCoder.codeSliceHeaderWPPEntryPoints(m_substreamSizes, numSubstreams - 1, maxStreamSize);
         m_bs.writeByteAlignment();
 
         m_nalList.serialize(slice->m_nalUnitType, m_bs, layer, sliceTempIdPlus1);
@@ -2079,7 +2069,8 @@ void FrameEncoder::processRowEncoder(int intRow, ThreadLocalData& tld, int layer
                             while (bRowBusy);
                         }
 
-                        m_outStreams[r].resetBits();
+                        if (slice->m_pps->bEntropyCodingSyncEnabled)
+                            m_outStreams[r].resetBits();
                         stopRow.completed = 0;
                         memset(&stopRow.rowStats, 0, sizeof(stopRow.rowStats));
                         curEncData.m_rowStat[r].numEncodedCUs = 0;
