@@ -1551,28 +1551,27 @@ void FrameEncoder::encodeSlice(uint32_t sliceAddr, int layer)
     Slice* slice = m_frame[layer]->m_encData->m_slice;
     const uint32_t widthInLCUs = slice->m_sps->numCuInWidth;
     const uint32_t lastCUAddr = (slice->m_endCUAddr + m_param->num4x4Partitions - 1) / m_param->num4x4Partitions;
-    const uint32_t numSubstreams = m_param->bEnableWavefront ? slice->m_sps->numCuInHeight : 1;
+    const bool rowStreams = slice->m_pps->bEntropyCodingSyncEnabled;
 
     SAOParam* saoParam = slice->m_sps->bUseSAO && slice->m_bUseSao ? m_frame[layer]->m_encData->m_saoParam : NULL;
     for (uint32_t cuAddr = sliceAddr; cuAddr < lastCUAddr; cuAddr++)
     {
         uint32_t col = cuAddr % widthInLCUs;
         uint32_t row = cuAddr / widthInLCUs;
-        uint32_t subStrm = row % numSubstreams;
+        const uint32_t subStrm = rowStreams ? row : m_rows[row].sliceId;
         CUData* ctu = m_frame[layer]->m_encData->getPicCTU(cuAddr);
 
-        m_entropyCoder.setBitstream(&m_outStreams[subStrm]);
-
-        // Synchronize cabac probabilities with upper-right CTU if it's available and we're at the start of a line.
-        if (m_param->bEnableWavefront && !col && row)
+        if (!col)
         {
-            m_entropyCoder.copyState(m_initSliceContext);
-            m_entropyCoder.loadContexts(m_rows[row - 1].bufferedEntropy);
+            m_entropyCoder.setBitstream(&m_outStreams[subStrm]);
+            if (ctu->m_bFirstRowInSlice)
+                m_entropyCoder.load(m_initSliceContext);
+            else if (rowStreams)
+            {
+                m_entropyCoder.copyState(m_initSliceContext);
+                m_entropyCoder.loadContexts(m_rows[row - 1].bufferedEntropy);
+            }
         }
-
-        // Initialize slice context
-        if (ctu->m_bFirstRowInSlice && !col)
-            m_entropyCoder.load(m_initSliceContext);
 
         if (saoParam)
         {
@@ -1605,19 +1604,12 @@ void FrameEncoder::encodeSlice(uint32_t sliceAddr, int layer)
         // final coding (bitstream generation) for this CU
         m_entropyCoder.encodeCTU(*ctu, m_cuGeoms[m_ctuGeomMap[cuAddr]]);
 
-        if (m_param->bEnableWavefront)
-        {
-            if (col == 1)
-                // Store probabilities of second CTU in line into buffer
-                m_rows[row].bufferedEntropy.loadContexts(m_entropyCoder);
+        if (rowStreams && col == 1)
+            m_rows[row].bufferedEntropy.loadContexts(m_entropyCoder);
 
-            if (col == widthInLCUs - 1)
-                m_entropyCoder.finishSlice();
-        }
+        if (ctu->m_bLastCuInSlice || (rowStreams && col == widthInLCUs - 1))
+            m_entropyCoder.finishSlice();
     }
-
-    if (!m_param->bEnableWavefront)
-        m_entropyCoder.finishSlice();
 }
 
 void FrameEncoder::processRow(int row, int threadId, int layer)
