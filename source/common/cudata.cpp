@@ -285,6 +285,7 @@ void CUData::initCTU(const Frame& frame, uint32_t cuAddr, int qp, uint32_t first
     m_bFirstRowInSlice = (uint8_t)firstRowInSlice;
     m_bLastRowInSlice  = (uint8_t)lastRowInSlice;
     m_bLastCuInSlice   = (uint8_t)lastCuInSlice;
+    m_useAnalysisQP    = m_slice->isSingleStreamWavefront() && !m_cuPelX && !firstRowInSlice;
 #if ENABLE_SCC_EXT
     m_lastIntraBCMv[0].set(0, 0);
     m_lastIntraBCMv[1].set(0, 0);
@@ -890,15 +891,19 @@ int8_t CUData::getLastCodedQP(uint32_t absPartIdx) const
 
     if (lastValidPartIdx >= 0)
         return m_qp[lastValidPartIdx];
-    else
+    if (m_absIdxInCTU)
+        return m_encData->getPicCTU(m_cuAddr)->getLastCodedQP(m_absIdxInCTU);
+    if (!m_cuAddr || (!m_cuPelX && m_slice->m_pps->bEntropyCodingSyncEnabled))
+        return (int8_t)m_slice->m_sliceQp;
+    if (!m_cuPelX && m_slice->isSingleStreamWavefront())
     {
-        if (m_absIdxInCTU)
-            return m_encData->getPicCTU(m_cuAddr)->getLastCodedQP(m_absIdxInCTU);
-        else if (m_cuAddr > 0 && !(m_slice->m_pps->bEntropyCodingSyncEnabled && !(m_cuAddr % m_slice->m_sps->numCuInWidth)))
-            return m_encData->getPicCTU(m_cuAddr - 1)->getLastCodedQP(m_encData->m_param->num4x4Partitions);
-        else
+        const CUData* ctu = m_encData->getPicCTU(m_cuAddr);
+        if (ctu->m_bFirstRowInSlice)
             return (int8_t)m_slice->m_sliceQp;
+        if (ctu->m_useAnalysisQP)
+            return ctu->m_cuAbove->m_analysisLastQP;
     }
+    return m_encData->getPicCTU(m_cuAddr - 1)->getLastCodedQP(m_encData->m_param->num4x4Partitions);
 }
 
 /* Get allowed chroma intra modes */

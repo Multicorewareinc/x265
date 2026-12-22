@@ -1851,6 +1851,8 @@ void FrameEncoder::processRowEncoder(int intRow, ThreadLocalData& tld, int layer
         ATOMIC_INC(&m_activeWorkerCountSamples);
 
         rowCoder.encodeCTU(*ctu, m_cuGeoms[m_ctuGeomMap[cuAddr]]);
+        if (slice->isSingleStreamWavefront() && slice->m_pps->bUseDQP)
+            ctu->saveAnalysisQP();
 
         if (m_param->bEnableWavefront && col == 1)
             // Save CABAC state for next row
