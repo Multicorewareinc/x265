@@ -906,6 +906,48 @@ int8_t CUData::getLastCodedQP(uint32_t absPartIdx) const
     return m_encData->getPicCTU(m_cuAddr - 1)->getLastCodedQP(m_encData->m_param->num4x4Partitions);
 }
 
+void CUData::reconcileRowQP()
+{
+    if (!m_useAnalysisQP)
+        return;
+
+    m_useAnalysisQP = false;
+    if (getLastCodedQP(0) == m_cuAbove->m_analysisLastQP)
+        return;
+
+    for (uint32_t col = 0; col < m_slice->m_sps->numCuInWidth; col++)
+    {
+        CUData* ctu = m_encData->getPicCTU(m_cuAddr + col);
+        ctu->reconcileCTUQP();
+        if (ctu->getLastCodedQP(m_numPartitions) == ctu->m_analysisLastQP)
+            break;
+    }
+}
+
+void CUData::reconcileCTUQP()
+{
+    const uint32_t groupSize = m_numPartitions >> (2 * m_slice->m_pps->maxCuDQPDepth);
+    bool deltaPending = true;
+    for (uint32_t part = 0; part < m_numPartitions; )
+    {
+        const uint32_t depth = m_cuDepth[part];
+        if (!(part % groupSize))
+            deltaPending = true;
+        if (deltaPending && m_predMode[part] != MODE_NONE)
+        {
+            if (!isSkipped(part) && getQtRootCbf(part))
+                deltaPending = false;
+            else
+            {
+                const int8_t qp = getRefQP(part);
+                if (qp != m_qp[part])
+                    setQPSubParts(qp, part, depth);
+            }
+        }
+        part += m_numPartitions >> (2 * depth);
+    }
+}
+
 /* Get allowed chroma intra modes */
 void CUData::getAllowedChromaDir(uint32_t absPartIdx, uint32_t* modeList) const
 {

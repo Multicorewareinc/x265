@@ -1664,6 +1664,7 @@ void FrameEncoder::processRowEncoder(int intRow, ThreadLocalData& tld, int layer
     const uint32_t numCols = m_numCols;
     const uint32_t lineStartCUAddr = row * numCols;
     bool bIsVbv = m_param->rc.vbvBufferSize > 0 && m_param->rc.vbvMaxBitrate > 0;
+    const bool reconcileQP = slice->isSingleStreamWavefront() && slice->m_pps->bUseDQP;
 
     const uint32_t sliceId = curRow.sliceId;
     uint32_t maxBlockCols = (m_frame[layer]->m_fencPic->m_picWidth + (16 - 1)) / 16;
@@ -1851,7 +1852,7 @@ void FrameEncoder::processRowEncoder(int intRow, ThreadLocalData& tld, int layer
         ATOMIC_INC(&m_activeWorkerCountSamples);
 
         rowCoder.encodeCTU(*ctu, m_cuGeoms[m_ctuGeomMap[cuAddr]]);
-        if (slice->isSingleStreamWavefront() && slice->m_pps->bUseDQP)
+        if (reconcileQP)
             ctu->saveAnalysisQP();
 
         if (m_param->bEnableWavefront && col == 1)
@@ -1866,7 +1867,7 @@ void FrameEncoder::processRowEncoder(int intRow, ThreadLocalData& tld, int layer
         if ((int)m_frameFilter.m_bUseDeblock | slice->m_bUseSao)
         {
             // NOTE: in VBV mode, we may reencode anytime, so we can't do Deblock stage-Horizon and SAO
-            if (!bIsVbv)
+            if (!bIsVbv && !reconcileQP)
             {
                 // Delay one row to avoid intra prediction conflict
                 if (m_pool && !bFirstRowInSlice)
@@ -2179,7 +2180,7 @@ void FrameEncoder::processRowEncoder(int intRow, ThreadLocalData& tld, int layer
         rowCoder.finishSlice();
 
     /* Processing left Deblock block with current threading */
-    if (((int)m_frameFilter.m_bUseDeblock | slice->m_bUseSao) & (rowInSlice >= 2))
+    if (!reconcileQP && rowInSlice >= 2 && (m_frameFilter.m_bUseDeblock || slice->m_bUseSao))
     {
         /* Check conditional to start previous row process with current threading */
         if (m_frameFilter.m_parallelFilter[row - 2].m_lastDeblocked.get() == (int)numCols)
