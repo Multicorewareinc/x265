@@ -318,6 +318,12 @@ void Encoder::create()
         p->bThreadedME = 0;
     }
 
+    if (!p->bEnableWavefront && p->maxSlices > 1)
+    {
+        x265_log(p, X265_LOG_WARNING, "Multiple slices require row parallelism, using one slice\n");
+        p->maxSlices = 1;
+    }
+
     for (int i = 0; i < m_param->frameNumThreads; i++)
     {
         m_frameEncoder[i] = new FrameEncoder;
