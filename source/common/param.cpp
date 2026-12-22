@@ -2177,6 +2177,13 @@ int x265_check_params(x265_param* param)
         param->bSelectiveMCSTF = 0;
     }
 
+    if ((param->bEnableTemporalFilter || param->bSelectiveMCSTF) && param->bLossless)
+    {
+        x265_log(param, X265_LOG_WARNING, "mcstf is disabled with lossless; it alters the source\n");
+        param->bEnableTemporalFilter = 0;
+        param->bSelectiveMCSTF = 0;
+    }
+
     return check_failed;
 }
 
