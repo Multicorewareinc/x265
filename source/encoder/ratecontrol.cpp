@@ -1915,7 +1915,8 @@ int RateControl::rateControlStart(Frame* curFrame, RateControlEntry* rce, Encode
     }
     else // CQP
     {
-        if (m_sliceType == B_SLICE && m_param->bBPyramid == X265_B_PYRAMID_HIERARCHICAL)
+        const bool bLayerOffset = m_qpConstant[P_SLICE] && !m_param->bLossless;
+        if (m_sliceType == B_SLICE && m_param->bBPyramid == X265_B_PYRAMID_HIERARCHICAL && bLayerOffset)
             /* the anchors' QP plus the offset of the B-pyramid layer, as in CRF and ABR */
             m_qp = x265_clip3(QP_MIN, QP_MAX_MAX, (int)(m_qpConstant[P_SLICE] + bFrameQpOffset(curFrame, rce->bPyramidMaxLayer) + 0.5));
         else if (m_sliceType == B_SLICE && IS_REFERENCED(curFrame))
