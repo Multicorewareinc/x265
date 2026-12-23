@@ -148,6 +148,7 @@ void x265_param_default(x265_param* param)
     /* Applying default values to all elements in the param structure */
     param->cpuid = X265_NS::cpu_detect(false);
     param->bEnableWavefront = 1;
+    param->bWppSingleStream = 0;
     param->frameNumThreads = 0;
 
     param->logLevel = X265_LOG_INFO;
@@ -1084,6 +1085,7 @@ int x265_param_parse(x265_param* p, const char* name, const char* value)
     OPT("annexb") p->bAnnexB = atobool(value);
     OPT("repeat-headers") p->bRepeatHeaders = atobool(value);
     OPT("wpp") p->bEnableWavefront = atobool(value);
+    OPT("wpp-single-stream") p->bWppSingleStream = atobool(value);
     OPT("ctu") p->maxCUSize = (uint32_t)atoi(value);
     OPT("min-cu-size") p->minCUSize = (uint32_t)atoi(value);
     OPT("tu-intra-depth") p->tuQTMaxIntraDepth = (uint32_t)atoi(value);
@@ -2393,6 +2395,8 @@ char *x265_param2string(x265_param* p, int padx, int pady)
     if (strlen(p->numaPools))
         s += snprintf(s, bufSize - (s - buf), " numa-pools=%s", p->numaPools);
     BOOL(p->bEnableWavefront, "wpp");
+    if (p->bWppSingleStream)
+        s += snprintf(s, bufSize - (s - buf), " wpp-single-stream");
     BOOL(p->bDistributeModeAnalysis, "pmode");
     BOOL(p->bDistributeMotionEstimation, "pme");
     BOOL(p->bEnablePsnr, "psnr");
@@ -2891,6 +2895,7 @@ void x265_copy_params(x265_param* dst, x265_param* src)
 
     dst->tune = src->tune;
     dst->bEnableWavefront = src->bEnableWavefront;
+    dst->bWppSingleStream = src->bWppSingleStream;
     dst->bDistributeModeAnalysis = src->bDistributeModeAnalysis;
     dst->bDistributeMotionEstimation = src->bDistributeMotionEstimation;
     dst->bLogCuStats = src->bLogCuStats;

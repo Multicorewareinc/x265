@@ -318,6 +318,9 @@ void Encoder::create()
         p->bThreadedME = 0;
     }
 
+    if (!p->bEnableWavefront)
+        p->bWppSingleStream = 0;
+
     if (!p->bEnableWavefront && p->maxSlices > 1)
     {
         x265_log(p, X265_LOG_WARNING, "Multiple slices require row parallelism, using one slice\n");
@@ -406,7 +409,8 @@ void Encoder::create()
     char buf[128];
     int len = 0;
     if (p->bEnableWavefront)
-        len += snprintf(buf + len, sizeof(buf) - len, "wpp(%d rows)", rows);
+        len += snprintf(buf + len, sizeof(buf) - len, "%s(%d rows)",
+                        p->bWppSingleStream ? "single-stream wavefront" : "wpp", rows);
     if (p->bDistributeModeAnalysis)
         len += snprintf(buf + len,  sizeof(buf) - len, "%spmode", len ? " + " : "");
     if (p->bDistributeMotionEstimation)
@@ -3974,7 +3978,7 @@ void Encoder::initPPS(PPS *pps)
     pps->deblockingFilterBetaOffsetDiv2 = m_param->deblockingFilterBetaOffset;
     pps->deblockingFilterTcOffsetDiv2 = m_param->deblockingFilterTCOffset;
 
-    pps->bEntropyCodingSyncEnabled = m_param->bEnableWavefront;
+    pps->bEntropyCodingSyncEnabled = m_param->bEnableWavefront && !m_param->bWppSingleStream;
 
     pps->numRefIdxDefault[0] = 1 + !!m_param->bEnableSCC;;
     pps->numRefIdxDefault[1] = 1;
