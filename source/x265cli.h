@@ -96,6 +96,8 @@ static const struct option long_options[] =
     { "recon-depth",    required_argument, NULL, 0 },
     { "no-wpp",               no_argument, NULL, 0 },
     { "wpp",                  no_argument, NULL, 0 },
+    { "no-wpp-single-stream", no_argument, NULL, 0 },
+    { "wpp-single-stream",    no_argument, NULL, 0 },
     { "ctu",            required_argument, NULL, 's' },
     { "min-cu-size",    required_argument, NULL, 0 },
     { "max-tu-size",    required_argument, NULL, 0 },
