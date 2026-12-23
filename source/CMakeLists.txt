@@ -860,6 +860,8 @@ if(POWER)
     # IBM Power8
     option(ENABLE_ALTIVEC "Enable ALTIVEC profiling instrumentation" ON)
     if(ENABLE_ALTIVEC)
+        # GCC disables the unprefixed AltiVec keywords (vector, pixel, bool) in strict ISO mode, so build with -std=gnu++17
+        set(CMAKE_CXX_EXTENSIONS ON)
         add_definitions(-DHAVE_ALTIVEC=1 -maltivec)
         check_cxx_compiler_flag(-mabi=altivec CC_HAS_MABI_ALTIVEC)
         if(CC_HAS_MABI_ALTIVEC)
