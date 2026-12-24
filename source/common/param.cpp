@@ -1085,7 +1085,6 @@ int x265_param_parse(x265_param* p, const char* name, const char* value)
     OPT("annexb") p->bAnnexB = atobool(value);
     OPT("repeat-headers") p->bRepeatHeaders = atobool(value);
     OPT("wpp") p->bEnableWavefront = atobool(value);
-    OPT("wpp-single-stream") p->bWppSingleStream = atobool(value);
     OPT("ctu") p->maxCUSize = (uint32_t)atoi(value);
     OPT("min-cu-size") p->minCUSize = (uint32_t)atoi(value);
     OPT("tu-intra-depth") p->tuQTMaxIntraDepth = (uint32_t)atoi(value);
@@ -1602,6 +1601,7 @@ int x265_param_parse(x265_param* p, const char* name, const char* value)
         OPT("ml-ctu-pred") p->bEnableMLCTUPred = atobool(value);
         OPT("ml-model-dir") snprintf(p->mlModelDir, X265_MAX_STRING_SIZE, "%s", value);
         OPT("vfr") p->rc.bVfrFlag = atobool(value);
+        OPT("wpp-single-stream") p->bWppSingleStream = atobool(value);
         else
             return X265_PARAM_BAD_NAME;
     }
