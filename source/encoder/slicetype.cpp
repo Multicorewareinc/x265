@@ -2278,6 +2278,10 @@ void Lookahead::slicetypeDecide()
 
             if (frm.sliceTypeReq != X265_TYPE_AUTO && frm.sliceTypeReq != frm.sliceType)
                 frm.sliceType = frm.sliceTypeReq;
+            /* A 2nd pass does not detect scenecuts. Its slice types come from the 1st pass,
+             * which codes no keyframe on a second field: an I picture there is a cut that
+             * the 1st pass coded as a non-keyframe (see bSecondFieldCut below). */
+            const bool bSecondFieldIFromStats = bSecondField && m_param->rc.bStatRead && frm.sliceType == X265_TYPE_I;
             /* the B-refs of a second pass with --b-pyramid 2 are the pyramid of the first one */
             if (!m_param->rc.bStatRead || m_param->bBPyramid != X265_B_PYRAMID_HIERARCHICAL)
             {
@@ -2327,8 +2331,8 @@ void Lookahead::slicetypeDecide()
              * frame. Code the field as an intra picture that is not a keyframe (a trailing
              * picture with I slices), as for a scenecut before --min-keyint: the new scene is
              * intra coded once, and the next keyframe comes from the keyframe interval. */
-            const bool bSecondFieldCut =
-                bSecondField && frm.bScenecut && frm.sliceType == X265_TYPE_I && frm.sliceTypeReq == X265_TYPE_AUTO;
+            const bool bSecondFieldCut = bSecondField && (frm.bScenecut || bSecondFieldIFromStats) &&
+                                         frm.sliceType == X265_TYPE_I && frm.sliceTypeReq == X265_TYPE_AUTO;
             if (bSecondField && !bSecondFieldCut && frm.frameNum != (m_param->chunkStart - 1) &&
                 frm.frameNum != m_param->chunkEnd &&
                 (frm.sliceType == X265_TYPE_IDR ||
