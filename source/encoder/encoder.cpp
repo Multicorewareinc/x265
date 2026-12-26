@@ -4355,6 +4355,9 @@ void Encoder::configure(x265_param *p)
 
     if (p->interlaceMode)
         x265_log(p, X265_LOG_WARNING, "Support for interlaced video is experimental\n");
+    if (p->interlaceMode && p->keyframeMax <= 1)
+        x265_log(p, X265_LOG_WARNING,
+                 "interlace with keyint 1 makes every field a keyframe, also the second field of a frame\n");
 
     if (p->rc.rfConstantMin > p->rc.rfConstant)
     {
@@ -4504,7 +4507,19 @@ void Encoder::configure(x265_param *p)
 
     // Assign number of B frames for temporal layers
     if (p->bEnableTemporalSubLayers > 2)
-            p->bframes = x265_temporal_layer_bframes[p->bEnableTemporalSubLayers - 1];
+    {
+        p->bframes = x265_temporal_layer_bframes[p->bEnableTemporalSubLayers - 1];
+        /* radl was checked against the bframes given. The mini-GOP counts pictures, fields
+         * with interlace, where the RADL pictures have to be whole frames */
+        const int maxRadl = p->interlaceMode ? p->bframes & ~1 : p->bframes;
+        if (p->radl > maxRadl)
+        {
+            x265_log(p, X265_LOG_WARNING,
+                     "radl reduced from %d to %d pictures to fit the mini-GOP of %d temporal layers\n", p->radl,
+                     maxRadl, p->bEnableTemporalSubLayers);
+            p->radl = maxRadl;
+        }
+    }
 
     if (p->bEnableTemporalSubLayers > 2)
     {

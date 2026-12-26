@@ -1767,6 +1767,54 @@ static inline int _confirm(x265_param* param, bool bflag, const char* message)
     return 1;
 }
 
+/* With interlaceMode the lookahead decides on fields, while keyint, min-keyint,
+ * bframes, radl, rc-lookahead and gop-lookahead count frames. Doubles them, so that
+ * the encoder works in fields. Keyint 1 is kept: all-intra coding, where every field
+ * is an IRAP as the intra profiles require. An infinite GOP is kept as well. */
+static void interlaceFramesToFields(x265_param *p)
+{
+    if (p->bframes > X265_BFRAME_MAX / 2)
+    {
+        x265_log(p, X265_LOG_WARNING, "with interlace, bframes counts frames: reduced from %d to %d\n", p->bframes,
+                 X265_BFRAME_MAX / 2);
+        p->bframes = X265_BFRAME_MAX / 2;
+    }
+    if (p->lookaheadDepth > X265_LOOKAHEAD_MAX / 2)
+    {
+        x265_log(p, X265_LOG_WARNING, "with interlace, rc-lookahead counts frames: reduced from %d to %d\n",
+                 p->lookaheadDepth, X265_LOOKAHEAD_MAX / 2);
+        p->lookaheadDepth = X265_LOOKAHEAD_MAX / 2;
+    }
+    if (p->keyframeMax > 1)
+    {
+        p->keyframeMax = p->keyframeMax > INT_MAX / 2 ? INT_MAX : 2 * p->keyframeMax;
+        if (p->keyframeMin > 0)
+            p->keyframeMin = p->keyframeMin > INT_MAX / 2 ? INT_MAX : 2 * p->keyframeMin;
+    }
+    if (p->gopLookahead > 0)
+        p->gopLookahead = p->gopLookahead > INT_MAX / 2 ? INT_MAX : 2 * p->gopLookahead;
+    if (p->bframes > 0)
+        p->bframes *= 2;
+    if (p->radl > 0)
+        p->radl = p->radl > INT_MAX / 2 ? INT_MAX : 2 * p->radl;
+    p->lookaheadDepth *= 2;
+}
+
+void x265_interlace_frames_to_fields(x265_param *param)
+{
+    if (!param->interlaceMode)
+        return;
+    interlaceFramesToFields(param);
+    if (param->rc.zonefileCount && param->rc.zones && param->bResetZoneConfig)
+    {
+        if (param->rc.zones[0].keyframeMax > 1)
+            param->rc.zones[0].keyframeMax =
+                param->rc.zones[0].keyframeMax > INT_MAX / 2 ? INT_MAX : 2 * param->rc.zones[0].keyframeMax;
+        for (int i = 0; i < param->rc.zonefileCount; i++)
+            interlaceFramesToFields(param->rc.zones[i].zoneParam);
+    }
+}
+
 int x265_check_params(x265_param* param)
 {
 #define CHECK(expr, msg) check_failed |= _confirm(param, expr, msg)
@@ -2245,6 +2293,8 @@ void x265_print_params(x265_param* param)
         x265_log(param, X265_LOG_INFO, "ME / range / subpel / merge         : %s / %d / %d / %d\n",
             x265_motion_est_names[param->searchMethod], param->searchRange, param->subpelRefine, param->maxNumMergeCand);
 
+    if (param->interlaceMode)
+        x265_log(param, X265_LOG_INFO, "Keyframe and lookahead counts below : fields, twice the frames given\n");
     if (param->scenecutThreshold && param->keyframeMax != INT_MAX) 
         x265_log(param, X265_LOG_INFO, "Keyframe min / max / scenecut / bias  : %d / %d / %d / %.2lf \n",
                  param->keyframeMin, param->keyframeMax, param->scenecutThreshold, param->scenecutBias * 100);
