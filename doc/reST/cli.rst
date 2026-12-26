@@ -636,14 +636,20 @@ frame counts) are only applicable to the CLI application.
 	decoder starting at a keyframe gets both fields of that frame: the
 	second field follows the keyframe in decoding and output order and is
 	predicted from it or from later pictures. The RADL pictures of an IDR
-	are whole frames as well. A scenecut on a second field, a cut between
-	the two fields of a frame, is coded as an intra picture that is not a
-	keyframe, like a scenecut closer than :option:`--min-keyint` to the
-	previous keyframe. A frame type forced on a second field moves the
-	keyframe to the next field, where it replaces a frame type forced for
-	that field. :option:`--chunk-start`,
-	:option:`--chunk-end` and zone starts count fields, are used as given
-	and should be first fields.
+	are whole frames as well. A frame type forced on a second field moves
+	the keyframe to the next field, where it replaces a frame type forced
+	for that field. :option:`--chunk-start`, :option:`--chunk-end` and
+	zone starts count fields, are used as given and should be first
+	fields.
+
+	A scenecut on a second field is a cut between the two fields of a
+	frame. With :option:`--open-gop` and B-frames, the next field becomes
+	the keyframe and the field at the cut a leading picture of it. With
+	closed GOP or :option:`--bframes` 0, the field at the cut is coded as
+	an intra picture that is not a keyframe, like a scenecut closer than
+	:option:`--min-keyint` to the previous keyframe. Such a cut is not a
+	random access point and does not restart the keyframe interval, so a
+	regular keyframe can follow a few fields later.
 
 	All-intra coding (:option:`--keyint` 1) is the exception, and the
 	encoder warns about it. Every field is a keyframe there, as the intra

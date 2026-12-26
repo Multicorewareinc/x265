@@ -2328,10 +2328,14 @@ void Lookahead::slicetypeDecide()
                 frm.sliceType = m_param->bOpenGOP && m_lastKeyframe >= 0 ? X265_TYPE_I : X265_TYPE_IDR;
             }
             /* Interlaced: a scenecut on a second field is a cut between the two fields of a
-             * frame. Code the field as an intra picture that is not a keyframe (a trailing
-             * picture with I slices), as for a scenecut before --min-keyint: the new scene is
-             * intra coded once, and the next keyframe comes from the keyframe interval. */
-            const bool bSecondFieldCut = bSecondField && (frm.bScenecut || bSecondFieldIFromStats) &&
+             * frame. With open GOP and B-frames the keyframe moves to the next field below, and
+             * this field becomes a leading picture of it, predicted from the new scene. Otherwise
+             * the field would be coded from the old scene, so code it as an intra picture that is
+             * not a keyframe (a trailing picture with I slices), as for a scenecut before
+             * --min-keyint: the new scene is intra coded once, and the next keyframe comes from
+             * the keyframe interval. */
+            const bool bLeadingCut = m_param->bOpenGOP && bframes < m_param->bframes && list[bframes + 1];
+            const bool bSecondFieldCut = bSecondField && ((frm.bScenecut && !bLeadingCut) || bSecondFieldIFromStats) &&
                                          frm.sliceType == X265_TYPE_I && frm.sliceTypeReq == X265_TYPE_AUTO;
             if (bSecondField && !bSecondFieldCut && frm.frameNum != (m_param->chunkStart - 1) &&
                 frm.frameNum != m_param->chunkEnd &&
