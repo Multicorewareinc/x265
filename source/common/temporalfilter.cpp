@@ -666,6 +666,11 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
         const intptr_t srcStride = (!c) ? orgPic->m_stride : (intptr_t)orgPic->m_strideC;
 
         const double sigmaSq = (!c) ? lumaSigmaSq : chromaSigmaSq;
+        /* zero sigma (luma at QP == m_sigmaZeroPoint): filtering is a no-op, and
+         * exp(-diffSq / vsw) would be 0/0 = NaN for pixels equal to the reference */
+        if (sigmaSq <= 0)
+            continue;
+
         const double weightScaling = m_overallStrength * ((!c) ? 0.4 : m_chromaFactor);
         const double maxSampleValue = (1 << m_bitDepth) - 1;
         const double bitDepthDiffWeighting = 1024.0 / (maxSampleValue + 1);
