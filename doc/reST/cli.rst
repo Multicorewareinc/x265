@@ -2954,6 +2954,8 @@ Bitstream options
 
 	When enabled, temporal layers 3 through 5 configure a fixed miniGOP with the number of B-frames as shown below, unless the miniGOP size is modified due to lookahead decisions. Temporal layer 2 is a special case that has all reference frames in the base layer and non-reference frames in the enhancement layer without any constraint on the number of B-frames. By default, this feature is disabled.
 
+	The miniGOP is a fixed structure of pictures. With :option:`--interlace` the numbers of B-frames below therefore count fields, unlike :option:`--bframes`. A :option:`--radl` that does not fit in the miniGOP is reduced.
+
 	+----------------+--------+
 	| temporal Layer | bframes|
 	+================+========+
