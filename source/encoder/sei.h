@@ -482,7 +482,7 @@ public:
             WRITE_UVLC(0, "left_view_id");
             WRITE_UVLC(1, "right_view_id");
             WRITE_CODE(0, 6, "exponent_ref_display_width");
-            WRITE_CODE(0, 2, "mantissa_ref_display_width");
+            WRITE_CODE(0, 1, "mantissa_ref_display_width"); // prec=31, exponent=0: one mantissa bit
             if (m_refViewingDistanceFlag)
             {
                 WRITE_CODE(0, 6, "exponent_ref_viewing_distance");
@@ -667,7 +667,7 @@ public:
         WRITE_UVLC(sps.maxViews - 1, "num_views_minus1");
         for (int i = 0; i <= sps.maxViews - 1; i++)
         {
-            WRITE_UVLC(!i, "view_position");
+            WRITE_UVLC(i, "view_position"); // increasing left-to-right order
         }
 
         if (m_bitIf->getNumberOfWrittenBits() % X265_BYTE != 0)

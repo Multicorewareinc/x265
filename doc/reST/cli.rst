@@ -3210,6 +3210,10 @@ Multiview Encode Options
 	is done.  Support for Stereoscopic video, providing two views (left and right view). One of
 	the two views is used as the base layer and the other as the non-base layer.
 	This option can be enabled only when ENABLE_MULTIVIEW is set during the build of x265 using Cmake.
+	For 4:2:0 stereo sources, 8-bit builds encode Multiview Main and 10-bit builds
+	encode Multiview Main 10 (use :option:`--profile` main10 and :option:`--input-depth` 10
+	for 10-bit input). Both views must have the same source dimensions, chroma format,
+	bit depth, frame rate and frame count.
 	Default disabled.
 
 .. option:: --multiview-config <config_file>
