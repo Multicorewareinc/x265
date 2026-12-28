@@ -1446,6 +1446,10 @@ if(X265_LATEST_TAG OR NOT GIT_FOUND)
     else()
         set(PRIVATE_LIBS "")
     endif(PLIBLIST)
+    if(WIN32 AND NOT MINGW)
+        # common/threadpool.cpp reads the registry, and only MinGW links advapi32 by default
+        set(PRIVATE_LIBS "${PRIVATE_LIBS} -ladvapi32")
+    endif()
 
     # Produce a pkg-config file
     configure_file("x265.pc.in" "x265.pc" @ONLY)
