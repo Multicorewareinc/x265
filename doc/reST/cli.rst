@@ -1448,8 +1448,16 @@ Temporal / motion search options
 
 	Motion-compensated spatio-temporal filtering (MCSTF) improves the compression
 	efficiency of videos that contain a high level of noise. It introduces a
-	temporal filter before encoding, and this filter is applied unconditionally
-	to every I- and P-frame regardless of how noisy the source content actually is.
+	temporal filter before encoding, and this filter is applied to the following
+	frames, regardless of how noisy the source content actually is:
+
+	- every I-frame
+	- P-frames at least 8 frames after the last filtered I- or P-frame
+	- the middle B-reference of a mini-GOP with 8 or more B-frames, when
+	  :option:`--b-pyramid` is enabled
+
+	Frames with a slice QP of 10 or below are not filtered.
+
 	It utilizes previously generated motion vectors across different video content
 	resolutions to find the best temporal correspondence for low-pass filtering. Here,
 	motion estimation is applied between the central picture and each future or past
