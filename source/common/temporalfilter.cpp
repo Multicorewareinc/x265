@@ -886,7 +886,7 @@ void TemporalFilter::bilateralFilter(Frame* curFrame, TemporalFilterRefPicInfo* 
     const int frameHeight  = curFrame->m_fencPic->m_picHeight;
     const int numBlockRows = (frameHeight + rowSize - 1) / rowSize;
 
-    if (numRef == 0)
+    if (numRef == 0 || m_QP <= m_sigmaZeroPoint)
         return;
 
     if (!markUntrackedRefs(curFrame, mcstfRefList, numRef))
