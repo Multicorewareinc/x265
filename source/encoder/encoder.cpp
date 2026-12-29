@@ -3635,11 +3635,16 @@ void Encoder::getStreamHeaders(NALList& list, Entropy& sbacCoder, Bitstream& bs)
         SEIThreeDimensionalReferenceDisplaysInfo m_multiview_1;
         m_multiview_1.writeStreamHeaderSEI(bs, m_sps, list, m_param->bSingleSeiNal);
 
-        SEIMultiviewSceneInfo m_multiview_2;
-        m_multiview_2.writeStreamHeaderSEI(bs, m_sps, list, m_param->bSingleSeiNal);
+        // Main 10 sources may carry externally measured calibration. Do not
+        // invent scene disparity and acquisition parameters for those sources.
+        if (m_param->internalBitDepth == 8)
+        {
+            SEIMultiviewSceneInfo m_multiview_2;
+            m_multiview_2.writeStreamHeaderSEI(bs, m_sps, list, m_param->bSingleSeiNal);
 
-        SEIMultiviewAcquisitionInfo m_multiview_3;
-        m_multiview_3.writeStreamHeaderSEI(bs, m_sps, list, m_param->bSingleSeiNal);
+            SEIMultiviewAcquisitionInfo m_multiview_3;
+            m_multiview_3.writeStreamHeaderSEI(bs, m_sps, list, m_param->bSingleSeiNal);
+        }
 
         SEIMultiviewViewPosition m_multiview_4;
         m_multiview_4.writeStreamHeaderSEI(bs, m_sps, list, m_param->bSingleSeiNal);

@@ -115,7 +115,17 @@ void determineLevel(const x265_param &param, VPS& vps)
 
 #if ENABLE_MULTIVIEW
     if (param.numViews == 2)
+    {
+        // H.265 (V11), G.11.1.1. Both profiles share IDC 6; max_8bit
+        // differentiates Main from Main 10. Both require intra/one-picture flags zero.
         vps.ptl.profileIdc[1] = Profile::MULTIVIEWMAIN;
+        if (param.internalBitDepth == 10)
+        {
+            vps.ptl.profileIdc[0] = Profile::MAIN10;
+            vps.ptl.intraConstraintFlag = false;
+            vps.ptl.onePictureOnlyConstraintFlag = false;
+        }
+    }
 #endif
 
 #if ENABLE_SCC_EXT

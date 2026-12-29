@@ -315,7 +315,10 @@ void PicYuv::copyFromPicture(const x265_picture& pic, const x265_param& param, i
         {
             pixel *yPixel = m_picOrg[0];
 
-            uint8_t *yChar = (uint8_t*)pic.planes[0];
+            const bool packedEnhancement = !isBase && param.numViews > 1;
+            const intptr_t offsetX = packedEnhancement && pic.format == 1 ? width : 0;
+            const intptr_t offsetY = packedEnhancement && pic.format == 2 ? height : 0;
+            uint8_t *yChar = static_cast<uint8_t *>(pic.planes[0]) + offsetX + offsetY * pic.stride[0];
             int shift = (X265_DEPTH - 8);
 
             primitives.planecopy_cp(yChar, pic.stride[0] / sizeof(*yChar), yPixel, m_stride, width, height, shift);
@@ -325,8 +328,10 @@ void PicYuv::copyFromPicture(const x265_picture& pic, const x265_param& param, i
                 pixel *uPixel = m_picOrg[1];
                 pixel *vPixel = m_picOrg[2];
 
-                uint8_t *uChar = (uint8_t*)pic.planes[1];
-                uint8_t *vChar = (uint8_t*)pic.planes[2];
+                uint8_t *uChar = static_cast<uint8_t *>(pic.planes[1]) + (offsetX >> m_hChromaShift) +
+                                 (offsetY >> m_vChromaShift) * pic.stride[1];
+                uint8_t *vChar = static_cast<uint8_t *>(pic.planes[2]) + (offsetX >> m_hChromaShift) +
+                                 (offsetY >> m_vChromaShift) * pic.stride[2];
 
                 primitives.planecopy_cp(uChar, pic.stride[1] / sizeof(*uChar), uPixel, m_strideC, width >> m_hChromaShift, height >> m_vChromaShift, shift);
                 primitives.planecopy_cp(vChar, pic.stride[2] / sizeof(*vChar), vPixel, m_strideC, width >> m_hChromaShift, height >> m_vChromaShift, shift);
@@ -408,13 +413,18 @@ void PicYuv::copyFromPicture(const x265_picture& pic, const x265_param& param, i
         else /* pic.bitDepth > 8 */
         {
             /* defensive programming, mask off bits that are supposed to be zero */
-            if (isBase)
+            if (isBase || param.numViews > 1)
             {
+                const bool packedEnhancement = !isBase && param.numViews > 1;
+                const intptr_t offsetX = packedEnhancement && pic.format == 1 ? width : 0;
+                const intptr_t offsetY = packedEnhancement && pic.format == 2 ? height : 0;
                 uint16_t mask = (1 << X265_DEPTH) - 1;
                 int shift = abs(pic.bitDepth - X265_DEPTH);
                 pixel* yPixel = m_picOrg[0];
 
-                uint16_t* yShort = (uint16_t*)pic.planes[0];
+                uint16_t *yShort =
+                    reinterpret_cast<uint16_t *>(static_cast<uint8_t *>(pic.planes[0]) + offsetY * pic.stride[0]) +
+                    offsetX;
 
                 if (pic.bitDepth > X265_DEPTH)
                 {
@@ -432,8 +442,12 @@ void PicYuv::copyFromPicture(const x265_picture& pic, const x265_param& param, i
                     pixel* uPixel = m_picOrg[1];
                     pixel* vPixel = m_picOrg[2];
 
-                    uint16_t* uShort = (uint16_t*)pic.planes[1];
-                    uint16_t* vShort = (uint16_t*)pic.planes[2];
+                    uint16_t *uShort = reinterpret_cast<uint16_t *>(static_cast<uint8_t *>(pic.planes[1]) +
+                                                                    (offsetY >> m_vChromaShift) * pic.stride[1]) +
+                                       (offsetX >> m_hChromaShift);
+                    uint16_t *vShort = reinterpret_cast<uint16_t *>(static_cast<uint8_t *>(pic.planes[2]) +
+                                                                    (offsetY >> m_vChromaShift) * pic.stride[2]) +
+                                       (offsetX >> m_hChromaShift);
 
                     if (pic.bitDepth > X265_DEPTH)
                     {

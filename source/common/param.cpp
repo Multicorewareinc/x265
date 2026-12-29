@@ -2124,7 +2124,14 @@ int x265_check_params(x265_param* param)
     CHECK((param->numViews > 2), "Multi-View Encoding currently support only 2 views");
     if (param->numViews > 1)
     {
-        CHECK(param->internalBitDepth != 8, "BitDepthConstraint must be 8 for Multiview main profile");
+        CHECK(param->internalBitDepth != 8 && param->internalBitDepth != 10,
+              "Multiview Main / Main 10 require 8 or 10 bit internal samples");
+        if (param->internalBitDepth == 10)
+        {
+            CHECK(param->internalCsp != X265_CSP_I420, "Multiview Main 10 requires 4:2:0");
+            CHECK(!param->bCopyPicToFrame, "Multiview Main 10 requires copied picture buffers");
+            CHECK(param->numScalableLayers > 1, "Combined scalable-alpha and multiview encoding is unsupported");
+        }
         CHECK(param->analysisMultiPassDistortion || param->analysisMultiPassRefine, "Multiview encode doesnot support multipass feature");
         CHECK(strlen(param->analysisSave) || strlen(param->analysisLoad), "Multiview encode doesnot support analysis save and load feature");
         CHECK(param->isAbrLadderEnable, "Multiview encode and Abr-Ladder feature can't be enabled together");
