@@ -472,6 +472,7 @@ TemporalFilter::TemporalFilter()
     m_sourceWidth = 0;
     m_sourceHeight = 0,
     m_QP = 0;
+    m_isFiltered = false;
     m_sliceTypeConfig = 3;
     m_numRef = 0;
 
@@ -886,12 +887,15 @@ void TemporalFilter::bilateralFilter(Frame* curFrame, TemporalFilterRefPicInfo* 
     const int frameHeight  = curFrame->m_fencPic->m_picHeight;
     const int numBlockRows = (frameHeight + rowSize - 1) / rowSize;
 
+    m_isFiltered = false;
+
     if (numRef == 0 || m_QP <= m_sigmaZeroPoint)
         return;
 
     if (!markUntrackedRefs(curFrame, mcstfRefList, numRef))
         return;
 
+    m_isFiltered = true;
     computeNotFoundThreshold(curFrame, mcstfRefList, numRef);
 
     if (!pool)

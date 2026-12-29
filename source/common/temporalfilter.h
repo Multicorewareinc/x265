@@ -222,6 +222,7 @@ namespace X265_NS {
         int m_sourceWidth;
         int m_sourceHeight;
         int m_QP;
+        bool m_isFiltered;
 
         int m_internalCsp;
         int m_numComponents;

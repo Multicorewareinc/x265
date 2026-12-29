@@ -3496,7 +3496,7 @@ void Encoder::finishFrameStats(Frame* curFrame, FrameEncoder *curEncoder, x265_f
         if (m_param->bSelectiveMCSTF && m_param->csvLogLevel >= 2)
         {
             frameStats->frameNoise     = curFrame->m_lowres.noiseScore;
-            frameStats->isMCSTFEnabled = curFrame->m_lowres.bApplyFilter ? 1 : 0;
+            frameStats->isMCSTFEnabled = curFrame->m_lowres.bApplyFilter && curFrame->m_mcstf->m_isFiltered ? 1 : 0;
         }
 
         if (m_param->csvLogLevel >= 1)
