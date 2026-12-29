@@ -1113,9 +1113,11 @@ will not reuse analysis if slice type parameters do not match.
 .. option:: --refine-ctu-distortion <0/1>
 
     Store/normalize ctu distortion in analysis-save/load.
-    0 - Disabled.
-    1 - Save ctu distortion to the analysis file specified during :option:`--analysis-save`.
-    - Load CTU distortion from the analysis file and normalize it across every frame during :option:`--analysis-load`.
+
+    0. Disabled.
+    1. Save ctu distortion to the analysis file specified during :option:`--analysis-save`.
+       Load CTU distortion from the analysis file and normalize it across every frame during :option:`--analysis-load`.
+
     Default 0.
 
 .. option:: --scale-factor
@@ -1649,9 +1651,11 @@ Slice decision options
 .. option:: --ctu-info <0, 1, 2, 4, 6>
 
 	This value enables receiving CTU information asynchronously and determine reaction to the CTU information. Default 0.
-	1: force the partitions if CTU information is present.
-	2: functionality of (1) and reduce qp if CTU information has changed.
-	4: functionality of (1) and force Inter modes when CTU Information has changed, merge/skip otherwise.
+
+	- 1: force the partitions if CTU information is present.
+	- 2: functionality of (1) and reduce qp if CTU information has changed.
+	- 4: functionality of (1) and force Inter modes when CTU Information has changed, merge/skip otherwise.
+
 	This option should be enabled only when planning to invoke the API function x265_encoder_ctu_info to copy ctu-info asynchronously. 
 	If enabled without calling the API function, the encoder will wait indefinitely.
 
@@ -1783,9 +1787,10 @@ Slice decision options
 	Force the encoder to flush frames. Default is 0.
 
 	Values:
-	0 - flush the encoder only when all the input pictures are over.
-	1 - flush all the frames even when the input is not over. Slicetype decision may change with this option.
-	2 - flush the slicetype decided frames only.   
+
+	0. flush the encoder only when all the input pictures are over.
+	1. flush all the frames even when the input is not over. Slicetype decision may change with this option.
+	2. flush the slicetype decided frames only.
 
 .. option:: --fades, --no-fades
 
@@ -2275,6 +2280,7 @@ Quality, rate control and rate distortion options
 	+-----------------+---------------------------------------------------------------+
 
 	We can specify the value for the Use :option:`--masking-strength` parameter in different formats.
+
 	1. If we don't specify --masking-strength and specify only --scenecut-aware-qp, then default offset and window size values are considered.
 	2. If we specify --masking-strength with the format 1 mentioned above, the values of window, refQpDelta and nonRefQpDelta given by the user are taken for window 1 and the offsets for the remaining windows are derived with 15% difference between windows.
 	3. If we specify the --masking-strength with the format 2 mentioned above, the values of window, refQpDelta and nonRefQpDelta given by the user for each window from 1 to 6 are directly used.[NOTE: We can use this format to specify zero offsets for any particular window]
@@ -2731,6 +2737,7 @@ VUI fields must be manually specified.
     can be set via :option:`--fps`, which sets the time unit.
 
     Two file formats are supported: timestamp v2, or timescale v1:
+
     - A timestamp v2 file specifies the presentation timestamp (PTS) of every frame.
       Its header shall be `# timestamp format v2`. There shall be a line for every
       frame specifying its PTS in milliseconds, as an integer or a float.
@@ -2757,6 +2764,7 @@ VUI fields must be manually specified.
 	or color-volume, it will be discarded.
 
 	system-id options and their corresponding values:
+
 	+----------------+---------------------------------------------------------------+
 	| system-id      | Value                                                         |
 	+================+===============================================================+
@@ -2804,6 +2812,7 @@ VUI fields must be manually specified.
 	+----------------+---------------------------------------------------------------+
 
 	color-volume options and their corresponding values:
+
 	+----------------+---------------------------------------------------------------+
 	| color-volume   | Value                                                         |
 	+================+===============================================================+
@@ -2818,7 +2827,7 @@ VUI fields must be manually specified.
 	+----------------+---------------------------------------------------------------+
 
 	Note: The color-volume options can be used only with the system-id options BT2100_PQ_YCC,
-	       BT2100_PQ_ICTCP, and BT2100_PQ_RGB. It is incompatible with other options.
+	BT2100_PQ_ICTCP, and BT2100_PQ_RGB. It is incompatible with other options.
 
 
 Bitstream options
@@ -3152,10 +3161,11 @@ See section :ref:`svthevc <SvtHevc>` for more details.
 .. option:: --svt-hierarchical-level <integer>
 
     Enables multiple hierarchical levels in SVT-HEVC. Accepts values in the range [0-3].
-    0    -  Flat
-    1    -  2-Level Hierarchy
-    2    -  3-Level Hierarchy
-    3    -  4-Level Hierarchy
+
+    0. Flat
+    1. 2-Level Hierarchy
+    2. 3-Level Hierarchy
+    3. 4-Level Hierarchy
 
     Default: 3
 
@@ -3164,8 +3174,9 @@ See section :ref:`svthevc <SvtHevc>` for more details.
 .. option:: --svt-base-layer-switch-mode <integer>
 
     Choose type of slices to be in base layer. Accepts values 0,1.
-    0    -  Use B-frames in the base layer
-    1    -  Use P-frames in the base layer
+
+    0. Use B-frames in the base layer
+    1. Use P-frames in the base layer
 
     Default: 0
 
@@ -3181,9 +3192,9 @@ See section :ref:`svthevc <SvtHevc>` for more details.
     can be referenced from both the directions. It accepts values in the range
     [0-2]
 
-    0    -  Low Delay P
-    1    -  Low Delay B
-    2    -  Random Access
+    0. Low Delay P
+    1. Low Delay B
+    2. Random Access
 
     Default: 2
 
