@@ -19,7 +19,7 @@ New feature
 
 Enhancements to existing features
 ----------------------------------
-1. Presets: slow, slower, veryslow and placebo retuned for compression efficiency (see Compression Efficiency Improvements).
+1. Presets: slow, slower, veryslow and placebo retuned for compression efficiency (see Preset changes for the options changed, and Compression Efficiency Improvements for the gains).
 2. MCSTF: filtered frames selected by their role in the mini-GOP (and per sub-GOP of a split mini-GOP).
 3. Interlaced / field coding: field pairing signalled with pic_struct 9-12, :option:`--field` no longer tied to a b-adapt mode, correct bff field order, and frame_field_info emitted without HRD configuration.
 4. Strict CBR: long-term overflow prevented and cbr_flag set only in strict CBR mode.
@@ -34,11 +34,24 @@ Enhancements to existing features
 13. :option:`--keyint` and :option:`--min-keyint` accept values in seconds (e.g. 2s, 1.5s).
 14. Control-flow protection: BTI for AArch64 assembly, and leaner CET (endbr) for x86.
 
+Preset changes
+--------------
+========  ===================================================================
+Preset    New default options
+========  ===================================================================
+slow      bframes 8, b-pyramid 2, mcstf, selective-mcstf, mcstf-ref-range 2
+slower    b-pyramid 2, mcstf, selective-mcstf, mcstf-ref-range 4, intra-64x64
+veryslow  | rc-lookahead 48, bframes 15, b-pyramid 2,
+          | mcstf, selective-mcstf, mcstf-ref-range 4, intra-64x64
+placebo   | rc-lookahead 64, bframes 15, b-pyramid 2,
+          | mcstf, selective-mcstf, mcstf-ref-range 4, intra-64x64
+========  ===================================================================
+
 API changes
 -----------
 1. New options: :option:`--b-pyramid` is now an integer mode (0 none, 1 normal, 2 hierarchical), :option:`--b-pyramid-qp-scale`, :option:`--ml-ctu-pred`, :option:`--ml-model-dir`, :option:`--intra-64x64`, :option:`--psfile`, :option:`--prepulldown-fps`, :option:`--vfr-file`, :option:`--frame-packing`, :option:`--sei-udu-raw`.
 2. New x265_param fields: framePacking, bUserSEIRaw, bEnableMLCTUPred, mlModelDir, bPyramidQpScale, bEnableIntra64x64, bEmitFrameFieldInfo, rc.bVfrFlag; new x265_picture field durationInTicks (per-frame duration in VFR mode); new PicStruct enumeration and X265_B_PYRAMID_* constants.
-3. Default values of slow, slower, veryslow and placebo presets changed (see Enhancements item 1). Applications relying on the previous preset defaults should set those options explicitly.
+3. Default values of slow, slower, veryslow and placebo presets changed (see Preset changes). Applications relying on the previous preset defaults should set those options explicitly.
 4. :option:`--selective-mcstf` no longer enables MCSTF by itself; it takes effect only together with :option:`--mcstf`, and :option:`--no-mcstf` also turns it off.
 
 Optimizations
@@ -48,7 +61,7 @@ Optimizations
 
 Compression Efficiency Improvements
 -----------------------------------
-BD-rate of the new slow, slower, veryslow and placebo preset defaults (see Enhancements item 1) against the previous defaults of the same preset. Each value is the average across all rate-control modes.
+BD-rate of the new slow, slower, veryslow and placebo preset defaults (see Preset changes) against the previous defaults of the same preset. Each value is the average across all rate-control modes.
 Negative BD-rate = fewer bits for the same quality (better). Speed change = encoding fps change; negative = slower.
 
 ========  ====================  ================  =================  ==================
