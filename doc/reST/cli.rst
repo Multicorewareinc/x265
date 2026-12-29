@@ -1465,7 +1465,7 @@ Temporal / motion search options
 	current frame during Motion-compensated spatio-temporal filtering. A higher value
 	includes more temporal neighbors for filtering, which can improve noise reduction
 	at the cost of increased memory usage and processing time. The valid range is 1 to 4.
-	Default: 2
+	Default: 1
 
 .. option:: --selective-mcstf, --no-selective-mcstf
 
