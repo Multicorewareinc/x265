@@ -4482,7 +4482,9 @@ void Encoder::configure(x265_param *p)
     }
 
     if (p->bEnableTemporalFilter)
-        x265_log(p, X265_LOG_INFO, "MCSTF temporal pre-filter enabled (alters source before encoding); use --no-mcstf to disable\n");
+        x265_log(p, X265_LOG_INFO,
+                 "MCSTF temporal pre-filter enabled for slice QP above 10 (alters source before encoding); use "
+                 "--no-mcstf to disable\n");
 
     if ((p->bEnableTemporalSubLayers > 2) && !p->bframes)
     {
