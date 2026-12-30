@@ -1475,6 +1475,7 @@ ADD_PS  64, 64, 4, 8
 
 // void scale1D_128to64(pixel *dst, const pixel *src)
 function PFX(scale1D_128to64_v)
+    csrrwi          t0, vxrm, 0
     li              t1, 64
 #if HIGH_BIT_DEPTH
     vsetvli         zero, t1, e16, m8, ta, ma
@@ -1507,6 +1508,7 @@ function PFX(scale1D_128to64_v)
     vse8.v          v0, (a0)
     vse8.v          v8, (t6)
 #endif
+    csrw            vxrm, t0
     ret
 endfunc
 
@@ -1566,6 +1568,7 @@ endfunc
 
 // void dequant_scaling_c(const int16_t* quantCoef, const int32_t* deQuantCoef, int16_t* coef, int num, int per, int shift)
 function PFX(dequant_scaling_v)
+    csrrwi          t0, vxrm, 0
     addi            a5, a5, 4
     bge             a4, a5, dequant_scaling2
     sub             a5, a5, a4
@@ -1585,6 +1588,7 @@ loop_dequant_scaling1:
     add             a2, a2, t2
     add             a1, a1, t3
     bgtz            a3, loop_dequant_scaling1
+    csrw            vxrm, t0
     ret
     
 dequant_scaling2:
@@ -1610,11 +1614,13 @@ loop_dequant_scaling2:
     add             a2, a2, t2
     add             a1, a1, t3
     bgtz            a3, loop_dequant_scaling2
+    csrw            vxrm, t0
     ret
 endfunc
 
 // void dequant_normal_c(const int16_t* quantCoef, int16_t* coef, int num, int scale, int shift)
 function PFX(dequant_normal_v)
+    csrrwi          t0, vxrm, 0
 loop_dequant_normal:
     vsetvli         t1, a2, e16, m4, ta, ma
     slli            t2, t1, 1
@@ -1629,6 +1635,7 @@ loop_dequant_normal:
     add             a0, a0, t2
     add             a1, a1, t2
     bgtz            a2, loop_dequant_normal
+    csrw            vxrm, t0
     ret
 endfunc
 
