@@ -830,7 +830,8 @@ void FrameEncoder::compressFrame(int layer)
     // reset slice counter for rate control update
     m_sliceCnt = 0;
 
-    uint32_t numSubstreams = m_param->bEnableWavefront ? slice->m_sps->numCuInHeight : m_param->maxSlices;
+    const bool rowStreams = slice->m_pps->bEntropyCodingSyncEnabled;
+    const uint32_t numSubstreams = rowStreams ? m_numRows : m_param->maxSlices;
     X265_CHECK(m_param->bEnableWavefront || (m_param->maxSlices == 1), "Multiple slices without WPP unsupport now!");
     if (!m_outStreams)
     {
@@ -838,22 +839,11 @@ void FrameEncoder::compressFrame(int layer)
         if (!m_param->bEnableWavefront)
             m_backupStreams = new Bitstream[numSubstreams];
         m_substreamSizes = X265_MALLOC(uint32_t, numSubstreams);
-        if (!slice->m_bUseSao)
-        {
-            for (uint32_t i = 0; i < numSubstreams; i++)
-                m_rows[i].rowGoOnCoder.setBitstream(&m_outStreams[i]);
-        }
     }
-    else
+    for (uint32_t i = 0; i < numSubstreams; i++)
     {
-        for (uint32_t i = 0; i < numSubstreams; i++)
-        {
-            m_outStreams[i].resetBits();
-            if (!slice->m_bUseSao)
-                m_rows[i].rowGoOnCoder.setBitstream(&m_outStreams[i]);
-            else
-                m_rows[i].rowGoOnCoder.setBitstream(NULL);
-        }
+        m_outStreams[i].resetBits();
+        m_rows[i].rowGoOnCoder.setBitstream(slice->deferSliceCoding() ? NULL : &m_outStreams[i]);
     }
 
     /* In single SEI NAL mode the SEI messages of this access unit are collected in m_bs, which still holds the
@@ -1300,8 +1290,7 @@ void FrameEncoder::compressFrame(int layer)
     m_entropyCoder.load(m_initSliceContext);
     m_entropyCoder.setBitstream(&m_bs);
 
-    // finish encode of each CTU row, only required when SAO is enabled
-    if (slice->m_bUseSao)
+    if (slice->deferSliceCoding())
         encodeSlice(0, layer);
 
     m_entropyCoder.setBitstream(&m_bs);
@@ -1327,13 +1316,13 @@ void FrameEncoder::compressFrame(int layer)
             while(nextSliceRow < m_numRows && m_rows[nextSliceRow].sliceId == sliceId)
                 nextSliceRow++;
 
-            // serialize each row, record final lengths in slice header
-            uint32_t maxStreamSize = m_nalList.serializeSubstreams(&m_substreamSizes[prevSliceRow], (nextSliceRow - prevSliceRow), &m_outStreams[prevSliceRow]);
+            const uint32_t firstStream = rowStreams ? prevSliceRow : sliceId;
+            const uint32_t streamCount = rowStreams ? nextSliceRow - prevSliceRow : 1;
+            uint32_t maxStreamSize = m_nalList.serializeSubstreams(&m_substreamSizes[firstStream], streamCount, &m_outStreams[firstStream]);
 
-            // complete the slice header by writing WPP row-starts
             m_entropyCoder.setBitstream(&m_bs);
-            if (slice->m_pps->bEntropyCodingSyncEnabled)
-                m_entropyCoder.codeSliceHeaderWPPEntryPoints(&m_substreamSizes[prevSliceRow], (nextSliceRow - prevSliceRow - 1), maxStreamSize);
+            if (rowStreams)
+                m_entropyCoder.codeSliceHeaderWPPEntryPoints(&m_substreamSizes[firstStream], streamCount - 1, maxStreamSize);
 
             m_bs.writeByteAlignment();
 
@@ -1354,8 +1343,8 @@ void FrameEncoder::compressFrame(int layer)
 
         // complete the slice header by writing WPP row-starts
         m_entropyCoder.setBitstream(&m_bs);
-        if (slice->m_pps->bEntropyCodingSyncEnabled)
-            m_entropyCoder.codeSliceHeaderWPPEntryPoints(m_substreamSizes, (slice->m_sps->numCuInHeight - 1), maxStreamSize);
+        if (rowStreams)
+            m_entropyCoder.codeSliceHeaderWPPEntryPoints(m_substreamSizes, numSubstreams - 1, maxStreamSize);
         m_bs.writeByteAlignment();
 
         m_nalList.serialize(slice->m_nalUnitType, m_bs, layer, sliceTempIdPlus1);
@@ -1551,28 +1540,27 @@ void FrameEncoder::encodeSlice(uint32_t sliceAddr, int layer)
     Slice* slice = m_frame[layer]->m_encData->m_slice;
     const uint32_t widthInLCUs = slice->m_sps->numCuInWidth;
     const uint32_t lastCUAddr = (slice->m_endCUAddr + m_param->num4x4Partitions - 1) / m_param->num4x4Partitions;
-    const uint32_t numSubstreams = m_param->bEnableWavefront ? slice->m_sps->numCuInHeight : 1;
+    const bool rowStreams = slice->m_pps->bEntropyCodingSyncEnabled;
 
     SAOParam* saoParam = slice->m_sps->bUseSAO && slice->m_bUseSao ? m_frame[layer]->m_encData->m_saoParam : NULL;
     for (uint32_t cuAddr = sliceAddr; cuAddr < lastCUAddr; cuAddr++)
     {
         uint32_t col = cuAddr % widthInLCUs;
         uint32_t row = cuAddr / widthInLCUs;
-        uint32_t subStrm = row % numSubstreams;
+        const uint32_t subStrm = rowStreams ? row : m_rows[row].sliceId;
         CUData* ctu = m_frame[layer]->m_encData->getPicCTU(cuAddr);
 
-        m_entropyCoder.setBitstream(&m_outStreams[subStrm]);
-
-        // Synchronize cabac probabilities with upper-right CTU if it's available and we're at the start of a line.
-        if (m_param->bEnableWavefront && !col && row)
+        if (!col)
         {
-            m_entropyCoder.copyState(m_initSliceContext);
-            m_entropyCoder.loadContexts(m_rows[row - 1].bufferedEntropy);
+            m_entropyCoder.setBitstream(&m_outStreams[subStrm]);
+            if (ctu->m_bFirstRowInSlice)
+                m_entropyCoder.load(m_initSliceContext);
+            else if (rowStreams)
+            {
+                m_entropyCoder.copyState(m_initSliceContext);
+                m_entropyCoder.loadContexts(m_rows[row - 1].bufferedEntropy);
+            }
         }
-
-        // Initialize slice context
-        if (ctu->m_bFirstRowInSlice && !col)
-            m_entropyCoder.load(m_initSliceContext);
 
         if (saoParam)
         {
@@ -1605,19 +1593,12 @@ void FrameEncoder::encodeSlice(uint32_t sliceAddr, int layer)
         // final coding (bitstream generation) for this CU
         m_entropyCoder.encodeCTU(*ctu, m_cuGeoms[m_ctuGeomMap[cuAddr]]);
 
-        if (m_param->bEnableWavefront)
-        {
-            if (col == 1)
-                // Store probabilities of second CTU in line into buffer
-                m_rows[row].bufferedEntropy.loadContexts(m_entropyCoder);
+        if (rowStreams && col == 1)
+            m_rows[row].bufferedEntropy.loadContexts(m_entropyCoder);
 
-            if (col == widthInLCUs - 1)
-                m_entropyCoder.finishSlice();
-        }
+        if (ctu->m_bLastCuInSlice || (rowStreams && col == widthInLCUs - 1))
+            m_entropyCoder.finishSlice();
     }
-
-    if (!m_param->bEnableWavefront)
-        m_entropyCoder.finishSlice();
 }
 
 void FrameEncoder::processRow(int row, int threadId, int layer)
@@ -1683,6 +1664,7 @@ void FrameEncoder::processRowEncoder(int intRow, ThreadLocalData& tld, int layer
     const uint32_t numCols = m_numCols;
     const uint32_t lineStartCUAddr = row * numCols;
     bool bIsVbv = m_param->rc.vbvBufferSize > 0 && m_param->rc.vbvMaxBitrate > 0;
+    const bool reconcileQP = slice->isSingleStreamWavefront() && slice->m_pps->bUseDQP;
 
     const uint32_t sliceId = curRow.sliceId;
     uint32_t maxBlockCols = (m_frame[layer]->m_fencPic->m_picWidth + (16 - 1)) / 16;
@@ -1869,9 +1851,9 @@ void FrameEncoder::processRowEncoder(int intRow, ThreadLocalData& tld, int layer
         m_totalActiveWorkerCount.fetchAdd(m_activeWorkerCount);
         ATOMIC_INC(&m_activeWorkerCountSamples);
 
-        /* advance top-level row coder to include the context of this CTU.
-         * if SAO is disabled, rowCoder writes the final CTU bitstream */
         rowCoder.encodeCTU(*ctu, m_cuGeoms[m_ctuGeomMap[cuAddr]]);
+        if (reconcileQP)
+            ctu->saveAnalysisQP();
 
         if (m_param->bEnableWavefront && col == 1)
             // Save CABAC state for next row
@@ -1885,7 +1867,7 @@ void FrameEncoder::processRowEncoder(int intRow, ThreadLocalData& tld, int layer
         if ((int)m_frameFilter.m_bUseDeblock | slice->m_bUseSao)
         {
             // NOTE: in VBV mode, we may reencode anytime, so we can't do Deblock stage-Horizon and SAO
-            if (!bIsVbv)
+            if (!bIsVbv && !reconcileQP)
             {
                 // Delay one row to avoid intra prediction conflict
                 if (m_pool && !bFirstRowInSlice)
@@ -2087,7 +2069,8 @@ void FrameEncoder::processRowEncoder(int intRow, ThreadLocalData& tld, int layer
                             while (bRowBusy);
                         }
 
-                        m_outStreams[r].resetBits();
+                        if (slice->m_pps->bEntropyCodingSyncEnabled)
+                            m_outStreams[r].resetBits();
                         stopRow.completed = 0;
                         memset(&stopRow.rowStats, 0, sizeof(stopRow.rowStats));
                         curEncData.m_rowStat[r].numEncodedCUs = 0;
@@ -2193,14 +2176,11 @@ void FrameEncoder::processRowEncoder(int intRow, ThreadLocalData& tld, int layer
         }
     }
 
-    /* flush row bitstream (if WPP and no SAO) or flush frame if no WPP and no SAO */
-    /* end_of_sub_stream_one_bit / end_of_slice_segment_flag */
-       if (!slice->m_bUseSao && (m_param->bEnableWavefront || bLastRowInSlice))
-               rowCoder.finishSlice();
-
+    if (!slice->deferSliceCoding() && (slice->m_pps->bEntropyCodingSyncEnabled || bLastRowInSlice))
+        rowCoder.finishSlice();
 
     /* Processing left Deblock block with current threading */
-    if (((int)m_frameFilter.m_bUseDeblock | slice->m_bUseSao) & (rowInSlice >= 2))
+    if (!reconcileQP && rowInSlice >= 2 && (m_frameFilter.m_bUseDeblock || slice->m_bUseSao))
     {
         /* Check conditional to start previous row process with current threading */
         if (m_frameFilter.m_parallelFilter[row - 2].m_lastDeblocked.get() == (int)numCols)

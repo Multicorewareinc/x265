@@ -2478,6 +2478,7 @@ typedef struct x265_param
      * 32x32 and smaller intra CU sizes. Improves intra compression on large flat
      * regions at the cost of extra analysis. Default 0 (disabled). */
     int      bEnableIntra64x64;
+    int      bWppSingleStream;
 } x265_param;
 
 /* x265_param_alloc:

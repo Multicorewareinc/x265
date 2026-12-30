@@ -79,7 +79,7 @@ struct StatisticLog
 struct CTURow
 {
     Entropy           bufferedEntropy;  /* store CTU2 context for next row CTU0 */
-    Entropy           rowGoOnCoder;     /* store context between CTUs, code bitstream if !SAO */
+    Entropy           rowGoOnCoder;
     AtomicUInt32      sliceId;          /* store current row slice id */
 
     FrameStats        rowStats;

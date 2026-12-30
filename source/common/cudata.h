@@ -202,6 +202,8 @@ public:
     uint8_t      m_bFirstRowInSlice = 0;
     uint8_t      m_bLastRowInSlice = 0;
     uint8_t      m_bLastCuInSlice = 0;
+    bool         m_useAnalysisQP = false;
+    int8_t       m_analysisLastQP = 0;
 
     /* Per-part data, stored contiguously */
     int8_t*       m_qp = NULL;             // array of QP values
@@ -292,6 +294,8 @@ public:
     uint8_t  getCbf(uint32_t absPartIdx, TextType ttype, uint32_t tuDepth) const { return (m_cbf[ttype][absPartIdx] >> tuDepth) & 0x1; }
     bool     getQtRootCbf(uint32_t absPartIdx) const                             { return (m_cbf[0][absPartIdx] || ((m_chromaFormat != X265_CSP_I400) && (m_cbf[1][absPartIdx] || m_cbf[2][absPartIdx]))); }
     int8_t   getRefQP(uint32_t currAbsIdxInCTU) const;
+    void     reconcileRowQP();
+    void     saveAnalysisQP() { m_analysisLastQP = getLastCodedQP(m_numPartitions); }
     uint32_t getInterMergeCandidates(uint32_t absPartIdx, uint32_t puIdx, MVField (*candMvField)[2], uint8_t* candDir) const;
     void     clipMv(MV& outMV) const;
 #if (ENABLE_MULTIVIEW || ENABLE_SCC_EXT)
@@ -353,6 +357,7 @@ protected:
     template<typename T>
     void setAllPU(T *p, const T& val, int absPartIdx, int puIdx);
 
+    void   reconcileCTUQP();
     int8_t getLastCodedQP(uint32_t absPartIdx) const;
     int  getLastValidPartIdx(int absPartIdx) const;
 

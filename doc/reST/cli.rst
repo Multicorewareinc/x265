@@ -360,6 +360,20 @@ Performance Options
 
 	Default: Enabled
 
+.. option:: --wpp-single-stream, --no-wpp-single-stream
+
+	Analyze CTU rows in parallel but write one continuous CABAC stream
+	per slice. The encoder resolves inferred QPs in raster order before
+	deblocking and SAO. The final coding pass is serial within each slice,
+	even when SAO is disabled. The bitstream does not signal WPP, so
+	decoders cannot use WPP within a slice.
+
+	This option has no effect when :option:`--wpp` is disabled, including
+	when no thread pool is available. Set ``x265_param.bWppSingleStream``
+	to 1 to enable it through the API.
+
+	Default: Disabled
+
 .. option:: --pmode, --no-pmode ( deprecated from release 4.1 )
 
 	Parallel mode decision, or distributed mode analysis. When enabled

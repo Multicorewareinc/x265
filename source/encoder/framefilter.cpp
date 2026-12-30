@@ -636,16 +636,18 @@ void FrameFilter::processRow(int row, int layer)
     m_frameEncoder->m_cuStats.countLoopFilter++;
 #endif
 
+    FrameData& encData = *m_frame->m_encData;
+    CUData* ctu = encData.getPicCTU(m_parallelFilter[row].m_rowAddr);
+    if (encData.m_slice->isSingleStreamWavefront() && encData.m_slice->m_pps->bUseDQP)
+        ctu->reconcileRowQP();
+
     if (!m_bUseDeblock && !m_useSao)
     {
         processPostRow(row, layer);
         return;
     }
-    FrameData& encData = *m_frame->m_encData;
 
-    // SAO: was integrate into encode loop
     SAOParam* saoParam = encData.m_saoParam;
-    CUData* ctu = encData.getPicCTU(m_parallelFilter[row].m_rowAddr);
 
     /* Processing left block Deblock with current threading */
     {        

@@ -1316,7 +1316,18 @@ void Entropy::finishCU(const CUData& ctu, uint32_t absPartIdx, uint32_t depth, b
                                 ((bpely & granularityMask) == 0 || (bpely == slice->m_sps->picHeightInLumaSamples)));
 
     if (slice->m_pps->bUseDQP)
-        const_cast<CUData&>(ctu).setQPSubParts(bCodeDQP ? ctu.getRefQP(absPartIdx) : ctu.m_qp[absPartIdx], absPartIdx, depth);
+    {
+        if (m_bitIf && slice->isSingleStreamWavefront())
+        {
+            X265_CHECK(!bCodeDQP || ctu.m_qp[absPartIdx] == ctu.getRefQP(absPartIdx),
+                       "Inferred QP changed after filtering at CTU %u, partition %u\n", ctu.m_cuAddr, absPartIdx);
+        }
+        else
+        {
+            const int8_t qp = bCodeDQP ? ctu.getRefQP(absPartIdx) : ctu.m_qp[absPartIdx];
+            const_cast<CUData&>(ctu).setQPSubParts(qp, absPartIdx, depth);
+        }
+    }
 
     if (granularityBoundary)
     {
