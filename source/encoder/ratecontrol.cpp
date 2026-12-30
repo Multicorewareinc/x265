@@ -628,6 +628,7 @@ bool RateControl::init(const SPS& sps)
         m_encodedBitsWindow[i] = 0;
     }
     m_sliderPos = 0;
+    m_movingAvgSum = 0.0;
     m_isPatternPresent = false;
     m_numBframesInPattern = 0;
 
