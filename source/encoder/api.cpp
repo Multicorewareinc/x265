@@ -169,6 +169,9 @@ x265_encoder *x265_encoder_open(x265_param *p)
 
     x265_setup_primitives(param);
 
+    /* with interlace, the GOP structure options count frames: from here on fields */
+    x265_interlace_frames_to_fields(param);
+
     if (x265_check_params(param))
         goto fail;
 

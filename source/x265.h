@@ -1258,7 +1258,10 @@ typedef struct x265_param
     /* Interlace type of source pictures. 0 - progressive pictures (default).
      * 1 - top field first, 2 - bottom field first. HEVC encodes interlaced
      * content as fields, they must be provided to the encoder in the correct
-     * temporal order */
+     * temporal order. keyframeMax, keyframeMin, bframes, radl, lookaheadDepth
+     * and gopLookahead then count frames (field pairs); x265_encoder_open()
+     * doubles them, and x265_encoder_parameters() returns the doubled values.
+     * keyframeMax 1 (all-intra, every field an IRAP) is kept */
     int       interlaceMode;
 
     /* Total Number of frames to be encoded, calculated from the user input
