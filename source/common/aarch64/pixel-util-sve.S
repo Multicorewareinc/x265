@@ -55,3 +55,30 @@ function PFX(pixel_sub_ps_8x16_sve)
     ret
 endfunc
 
+function PFX(count_nonzero_8_sve)
+    ptrue           p0.h, vl8
+    dup             z16.h, #1
+    ld1             {v0.8h, v1.8h, v2.8h, v3.8h}, [x0], #64
+    cmpne           p1.h, p0/z, z0.h, #0
+    cmpne           p2.h, p0/z, z1.h, #0
+    mov             z4.h, p1/z, #1
+    mov             z5.h, p2/z, #1
+    cmpne           p1.h, p0/z, z2.h, #0
+    cmpne           p2.h, p0/z, z3.h, #0
+    add             z4.h, p1/m, z4.h, z16.h
+    add             z5.h, p2/m, z5.h, z16.h
+    ld1             {v0.8h, v1.8h, v2.8h, v3.8h}, [x0], #64
+    cmpne           p1.h, p0/z, z0.h, #0
+    cmpne           p2.h, p0/z, z1.h, #0
+    cmpne           p3.h, p0/z, z2.h, #0
+    add             z4.h, p1/m, z4.h, z16.h
+    add             z5.h, p2/m, z5.h, z16.h
+    add             z4.h, p3/m, z4.h, z16.h
+    cmpne           p3.h, p0/z, z3.h, #0
+    add             z5.h, p3/m, z5.h, z16.h
+    add             z4.h, z4.h, z5.h
+    addv            h0, v4.8h
+    fmov            w0, h0
+    ret
+endfunc
+

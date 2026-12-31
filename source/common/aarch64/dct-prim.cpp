@@ -1208,6 +1208,24 @@ static inline void partialButterflyInverse16_neon(const int16_t *src, int16_t *d
 
     for (int i = 0; i < 4; i++)
     {
+        uint64_t col_any = 0;
+        for (int r = 0; r < line; r++)
+        {
+            col_any |= vget_lane_u64(vreinterpret_u64_s16(vld1_s16(src + r * line + 4 * i)), 0);
+            if (col_any)
+                break;
+        }
+        if (col_any == 0)
+        {
+            const int16x8_t z = vdupq_n_s16(0);
+            for (int rr = 0; rr < 4; rr++)
+            {
+                int16_t *row = dst + (4 * i + rr) * dstStride;
+                vst1q_s16(row + 0, z);
+                vst1q_s16(row + 8, z);
+            }
+            continue;
+        }
         int32x4_t EEE[2];
         const int16x4_t s0 = vld1_s16(src + 0 * line + 4 * i);
         const int16x4_t s8 = vld1_s16(src + 8 * line + 4 * i);
@@ -1420,6 +1438,26 @@ static inline void partialButterflyInverse32_neon(const int16_t *src, int16_t *d
 
     for (int i = 0; i < 8; i++)
     {
+        uint64_t col_any = 0;
+        for (int r = 0; r < line; r++)
+        {
+            col_any |= vget_lane_u64(vreinterpret_u64_s16(vld1_s16(src + r * line + 4 * i)), 0);
+            if (col_any)
+                break;
+        }
+        if (col_any == 0)
+        {
+            const int16x8_t z = vdupq_n_s16(0);
+            for (int rr = 0; rr < 4; rr++)
+            {
+                int16_t *row = dst + (4 * i + rr) * dstStride;
+                vst1q_s16(row + 0, z);
+                vst1q_s16(row + 8, z);
+                vst1q_s16(row + 16, z);
+                vst1q_s16(row + 24, z);
+            }
+            continue;
+        }
         int32x4_t EEEE[2];
         const int16x4_t s0 = vld1_s16(src + 0 * line + 4 * i);
         const int16x4_t s16 = vld1_s16(src + 16 * line + 4 * i);

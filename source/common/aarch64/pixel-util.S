@@ -32,6 +32,12 @@
 #endif
 
 .align 4
+ccnn_uroll_perm_diag:
+    .byte 15,11,14,7,10,13,3,6,9,12,2,5,8,1,4,0
+ccnn_uroll_perm_hor:
+    .byte 15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0
+ccnn_uroll_perm_ver:
+    .byte 15,11,7,3,14,10,6,2,13,9,5,1,12,8,4,0
 
 .text
 
@@ -736,8 +742,36 @@ endfunc
 //    int offset,            // x7
 //    int scanPosSigOff,     // sp
 //    int subPosBase)        // sp + 8, or sp + 4 on APPLE
+// w9 = current state, w11 = significance bit, w14 = context index.
+.macro cabac_update
+#if !HIGH_BIT_DEPTH
+    add             w9, w11, w9, lsl #1
+    ldr             w13, [x1, x9, lsl #2]
+    add             w0, w0, w13
+    lsr             w10, w13, #24
+#else
+    and             w10, w9, #1
+    eor             w9, w9, w11
+    ldr             w13, [x1, x9, lsl #2]
+    add             w0, w0, w13
+    ubfx            w13, w13, #24, #8
+    add             w10, w10, w13
+    cmp             w9, #1
+    csel            w10, w11, w10, eq
+#endif
+    strb            w10, [x6, x14]
+.endm
+
+.macro cabac_step_v1 idx
+    umov            w14, v1.b[\idx]
+    ubfx            w11, w5, #\idx, #1
+    ldrb            w9, [x6, x14]
+    cabac_update
+.endm
+
 function PFX(costCoeffNxN_neon)
-    // abs(coeff)
+    ldr             w8, [sp]
+    uxth            w5, w5
     add             x2, x2, x2
     ld1             {v1.d}[0], [x1], x2
     ld1             {v1.d}[1], [x1], x2
@@ -746,118 +780,131 @@ function PFX(costCoeffNxN_neon)
     abs             v1.8h, v1.8h
     abs             v2.8h, v2.8h
 
-    // WARNING: beyond-bound read here!
-    // loading scan table
-    ldr             w2, [sp]
-    eor             w15, w2, #15
+    eor             w15, w8, #15
+
+    cmp             w8, #15
+    b.ne            .Luroll_runtime_scan
+    ldrh            w16, [x0, #2]
+    ldrh            w17, [x0, #4]
+    cmp             w16, #1
+    b.eq            .Luroll_use_hor
+    cmp             w16, #4
+    b.ne            .Luroll_runtime_scan
+    cmp             w17, #1
+    b.eq            .Luroll_use_diag
+    cmp             w17, #8
+    b.eq            .Luroll_use_ver
+    b               .Luroll_runtime_scan
+
+.Luroll_runtime_scan:
     add             x1, x0, x15, lsl #1
     ldp             q20, q21, [x1]
     uzp1            v20.16b, v20.16b, v21.16b
     movi            v21.16b, #15
     eor             v0.16b, v20.16b, v21.16b
+    b               .Luroll_have_perm
 
-    // reorder coeff
-    uzp1           v22.16b, v1.16b, v2.16b
-    uzp2           v23.16b, v1.16b, v2.16b
-    tbl            v24.16b, {v22.16b}, v0.16b
-    tbl            v25.16b, {v23.16b}, v0.16b
-    zip1           v2.16b, v24.16b, v25.16b
-    zip2           v3.16b, v24.16b, v25.16b
+.Luroll_use_diag:
+    movrel          x1, ccnn_uroll_perm_diag
+    ld1             {v0.16b}, [x1]
+    b               .Luroll_have_perm
+.Luroll_use_hor:
+    movrel          x1, ccnn_uroll_perm_hor
+    ld1             {v0.16b}, [x1]
+    b               .Luroll_have_perm
+.Luroll_use_ver:
+    movrel          x1, ccnn_uroll_perm_ver
+    ld1             {v0.16b}, [x1]
 
-    // loading tabSigCtx (+offset)
+.Luroll_have_perm:
+    uzp1            v22.16b, v1.16b, v2.16b
+    uzp2            v23.16b, v1.16b, v2.16b
+    tbl             v24.16b, {v22.16b}, v0.16b
+    tbl             v25.16b, {v23.16b}, v0.16b
+    zip1            v2.16b, v24.16b, v25.16b
+    zip2            v3.16b, v24.16b, v25.16b
+
     ldr             q1, [x4]
     tbl             v1.16b, {v1.16b}, v0.16b
     dup             v4.16b, w7
-    movi            v5.16b, #0
-    tbl             v4.16b, {v4.16b}, v5.16b
     add             v1.16b, v1.16b, v4.16b
 
-    // register mapping
-    // x0 - sum
-    // x1 - entropyStateBits
-    // v1 - sigCtx
-    // {v3,v2} - abs(coeff)
-    // x2 - scanPosSigOff
-    // x3 - absCoeff
-    // x4 - numNonZero
-    // x5 - scanFlagMask
-    // x6 - baseCtx
     mov             x0, #0
+#if !HIGH_BIT_DEPTH
+    movrel          x1, PFX_C(ccnnStateBits)
+#else
     movrel          x1, PFX_C(entropyStateBits)
-    mov             x4, #0
-    mov             x11, #0
-    movi            v31.16b, #0
-    cbz             x2, .idx_zero
-.Loop_ccnn:
-//   {
-//        const uint32_t cnt = tabSigCtx[blkPos] + offset + posOffset;
-//        ctxSig = cnt & posZeroMask;
-//        const uint32_t mstate = baseCtx[ctxSig];
-//        const uint32_t mps = mstate & 1;
-//        const uint32_t stateBits = x265_entropyStateBits[mstate ^ sig];
-//        uint32_t nextState = (stateBits >> 24) + mps;
-//        if ((mstate ^ sig) == 1)
-//            nextState = sig;
-//        baseCtx[ctxSig] = (uint8_t)nextState;
-//        sum += stateBits;
-//    }
-//    absCoeff[numNonZero] = tmpCoeff[blkPos];
-//    numNonZero += sig;
-//    scanPosSigOff--;
+#endif
+    cmp             w8, #15
+    b.ne            .Lccnn_partial
 
-    add             x13, x3, x4, lsl #1
-    sub             x2, x2, #1
-    str             h2, [x13]             // absCoeff[numNonZero] = tmpCoeff[blkPos]
-    fmov            w14, s1               // x14 = ctxSig
-    uxtb            w14, w14
-    ubfx            w11, w5, #0, #1       // x11 = sig
+    movrel          x16, PFX_C(ccnnCompactIdx)
+    and             w17, w5, #0xff
+    ldr             q4, [x16, x17, lsl #4]
+    lsr             w17, w5, #8
+    ldr             q5, [x16, x17, lsl #4]
+    tbl             v6.16b, {v2.16b}, v4.16b
+    tbl             v7.16b, {v3.16b}, v5.16b
+    st1             {v6.16b}, [x3]
+    fmov            d4, x5
+    cnt             v4.8b, v4.8b
+    umov            w17, v4.b[0]
+    add             x16, x3, x17, lsl #1
+    st1             {v7.16b}, [x16]
+    and             w4, w5, #0x7fff
+
+    cabac_step_v1   0
+    cabac_step_v1   1
+    cabac_step_v1   2
+    cabac_step_v1   3
+    cabac_step_v1   4
+    cabac_step_v1   5
+    cabac_step_v1   6
+    cabac_step_v1   7
+    cabac_step_v1   8
+    cabac_step_v1   9
+    cabac_step_v1   10
+    cabac_step_v1   11
+    cabac_step_v1   12
+    cabac_step_v1   13
+    cabac_step_v1   14
+
+    lsr             w5, w5, #15
+    umov            w14, v1.b[15]
+    b               .Lccnn_last
+
+.Lccnn_partial:
+    mov             w4, #0
+    cbz             w8, .Lccnn_partial_last
+.Lccnn_loop:
+    str             h2, [x3, x4, lsl #1]
+    umov            w14, v1.b[0]
+    and             w11, w5, #1
     lsr             w5, w5, #1
-    add             x4, x4, x11           // numNonZero += sig
-    ext             v1.16b, v1.16b, v31.16b, #1
+    add             w4, w4, w11
+    ext             v1.16b, v1.16b, v1.16b, #1
     ext             v2.16b, v2.16b, v3.16b, #2
-    ext             v3.16b, v3.16b, v31.16b, #2
-    ldrb            w9, [x6, x14]         // mstate = baseCtx[ctxSig]
-    and             w10, w9, #1           // mps = mstate & 1
-    eor             w9, w9, w11           // x9 = mstate ^ sig
-    add             x12, x1, x9, lsl #2
-    ldr             w13, [x12]
-    add             w0, w0, w13           // sum += x265_entropyStateBits[mstate ^ sig]
-    ldrb            w13, [x12, #3]
-    add             w10, w10, w13         // nextState = (stateBits >> 24) + mps
-    cmp             w9, #1
-    csel            w10, w11, w10, eq
-    strb            w10, [x6, x14]
-    cbnz            x2, .Loop_ccnn
-.idx_zero:
+    ext             v3.16b, v3.16b, v3.16b, #2
+    ldrb            w9, [x6, x14]
+    cabac_update
+    subs            w8, w8, #1
+    b.ne            .Lccnn_loop
+.Lccnn_partial_last:
+    str             h2, [x3, x4, lsl #1]
+    umov            w14, v1.b[0]
+    mov             w4, #1
 
-    add             x13, x3, x4, lsl #1
-    add             x4, x4, x15
-    str             h2, [x13]              // absCoeff[numNonZero] = tmpCoeff[blkPos]
-
-    ldr             w9, [sp, #STACK_ARG_OFFSET(1)]           // subPosBase
+.Lccnn_last:
+    ldr             w9, [sp, #STACK_ARG_OFFSET(1)]
     cmp             w9, #0
-    cset            x2, eq
-    add             x4, x4, x2
-    cbz             x4, .exit_ccnn
-
-    sub             w2, w2, #1
-    uxtb            w2, w2
-    fmov            w3, s1
-    and             w2, w2, w3
-
-    ldrb            w3, [x6, x2]         // mstate = baseCtx[ctxSig]
-    eor             w4, w5, w3            // x5 = mstate ^ sig
-    and             w3, w3, #1            // mps = mstate & 1
-    add             x1, x1, x4, lsl #2
-    ldr             w11, [x1]
-    ldrb            w12, [x1, #3]
-    add             w0, w0, w11           // sum += x265_entropyStateBits[mstate ^ sig]
-    add             w3, w3, w12           // nextState = (stateBits >> 24) + mps
-    cmp             w4, #1
-    csel            w3, w5, w3, eq
-    strb            w3, [x6, x2]
-.exit_ccnn:
-    ubfx            w0, w0, #0, #24
+    csel            w14, wzr, w14, eq
+    ccmp            w4, #0, #0, ne
+    b.eq            .Lccnn_exit
+    ldrb            w9, [x6, x14]
+    mov             w11, w5
+    cabac_update
+.Lccnn_exit:
+    and             w0, w0, #0xffffff
     ret
 endfunc
 

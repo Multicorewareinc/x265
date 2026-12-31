@@ -191,13 +191,82 @@ static inline void partialButterfly8_sve(const int16_t *src, int16_t *dst)
     }
 }
 
+template<int shift, int line = 16>
+static inline void odd16_sve(int16_t *dst, int16x8_t o0, int16x8_t o1,
+                             int16x8_t o2, int16x8_t o3)
+{
+    const int16x8_t odd01_low = vcombine_s16(vget_low_s16(o0), vget_low_s16(o1));
+    const int16x8_t odd01_high = vcombine_s16(vget_high_s16(o0), vget_high_s16(o1));
+    const int16x8_t odd23_low = vcombine_s16(vget_low_s16(o2), vget_low_s16(o3));
+    const int16x8_t odd23_high = vcombine_s16(vget_high_s16(o2), vget_high_s16(o3));
+
+    for (int k = 1; k < 16; k += 2)
+    {
+        const int16x8_t c = vld1q_s16(&g_t16[k][0]);
+
+        int64x2_t tt01 = x265_sdotq_lane_s16(vdupq_n_s64(0), odd01_low, c, 0);
+        int64x2_t tt23 = x265_sdotq_lane_s16(vdupq_n_s64(0), odd23_low, c, 0);
+        tt01 = x265_sdotq_lane_s16(tt01, odd01_high, c, 1);
+        tt23 = x265_sdotq_lane_s16(tt23, odd23_high, c, 1);
+
+        int32x4_t v = vcombine_s32(vmovn_s64(tt01), vmovn_s64(tt23));
+        int16x4_t res = vrshrn_n_s32(v, shift);
+        vst1_s16(dst + k * line, res);
+    }
+}
+
+#if X265_DEPTH == 8
+template<int shift, int stride>
+static inline void pass1Even8_sve(int16_t *dst, int16x8_t e0, int16x8_t e1,
+                                 int16x8_t e2, int16x8_t e3)
+{
+    const int16x8_t lo01 = vcombine_s16(vget_low_s16(e0), vget_low_s16(e1));
+    const int16x8_t lo23 = vcombine_s16(vget_low_s16(e2), vget_low_s16(e3));
+    const int16x8_t hi01 = vrev64q_s16(vcombine_s16(vget_high_s16(e0), vget_high_s16(e1)));
+    const int16x8_t hi23 = vrev64q_s16(vcombine_s16(vget_high_s16(e2), vget_high_s16(e3)));
+    const int16x8_t o01 = vsubq_s16(lo01, hi01);
+    const int16x8_t o23 = vsubq_s16(lo23, hi23);
+
+    for (int k = 1; k < 8; k += 4)
+    {
+        const int16x8_t c = vld1q_s16(&t16_eo_s16[(k - 1) * 2]);
+        int64x2_t t01 = x265_sdotq_lane_s16(vdupq_n_s64(0), o01, c, 0);
+        int64x2_t t23 = x265_sdotq_lane_s16(vdupq_n_s64(0), o23, c, 0);
+        int32x4_t t = vcombine_s32(vmovn_s64(t01), vmovn_s64(t23));
+        vst1_s16(dst + k * stride, vrshrn_n_s32(t, shift));
+
+        t01 = x265_sdotq_lane_s16(vdupq_n_s64(0), o01, c, 1);
+        t23 = x265_sdotq_lane_s16(vdupq_n_s64(0), o23, c, 1);
+        t = vcombine_s32(vmovn_s64(t01), vmovn_s64(t23));
+        vst1_s16(dst + (k + 2) * stride, vrshrn_n_s32(t, shift));
+    }
+
+    const int32x4_t ee01 = vreinterpretq_s32_s16(vaddq_s16(lo01, hi01));
+    const int32x4_t ee23 = vreinterpretq_s32_s16(vaddq_s16(lo23, hi23));
+    const int16x8_t lo = vreinterpretq_s16_s32(vuzp1q_s32(ee01, ee23));
+    const int16x8_t hi = vrev32q_s16(vreinterpretq_s16_s32(vuzp2q_s32(ee01, ee23)));
+    const int16x8_t ee = vaddq_s16(lo, hi);
+    const int16x8_t eo = vsubq_s16(lo, hi);
+    const int16x4_t a = vuzp1_s16(vget_low_s16(ee), vget_high_s16(ee));
+    const int16x4_t b = vuzp2_s16(vget_low_s16(ee), vget_high_s16(ee));
+    const int16x4_t x = vuzp1_s16(vget_low_s16(eo), vget_high_s16(eo));
+    const int16x4_t y = vuzp2_s16(vget_low_s16(eo), vget_high_s16(eo));
+
+    vst1_s16(dst, vshl_n_s16(vadd_s16(a, b), 6 - shift));
+    vst1_s16(dst + 4 * stride, vshl_n_s16(vsub_s16(a, b), 6 - shift));
+    int32x4_t t2 = vmull_n_s16(x, t8_even[1][0]);
+    int32x4_t t6 = vmull_n_s16(x, t8_even[3][0]);
+    t2 = vmlal_n_s16(t2, y, t8_even[1][1]);
+    t6 = vmlal_n_s16(t6, y, t8_even[3][1]);
+    vst1_s16(dst + 2 * stride, vrshrn_n_s32(t2, shift));
+    vst1_s16(dst + 6 * stride, vrshrn_n_s32(t6, shift));
+}
+#endif // X265_DEPTH == 8
+
 static inline void pass1Butterfly16_sve(const int16_t *src, int16_t *dst, intptr_t srcStride)
 {
     const int shift = 3 + X265_DEPTH - 8;
     const int line = 16;
-
-    const int32x4_t c2 = vld1q_s32(t8_even[1]);
-    const int32x4_t c6 = vld1q_s32(t8_even[3]);
 
     for (int i = 0; i < line; i += 4)
     {
@@ -214,6 +283,15 @@ static inline void pass1Butterfly16_sve(const int16_t *src, int16_t *dst, intptr
         int16x8_t s2_hi = rev16(in2.val[1]);
         int16x8_t s3_lo = in3.val[0];
         int16x8_t s3_hi = rev16(in3.val[1]);
+
+#if X265_DEPTH == 8
+        odd16_sve<shift>(dst, vsubq_s16(s0_lo, s0_hi), vsubq_s16(s1_lo, s1_hi),
+                         vsubq_s16(s2_lo, s2_hi), vsubq_s16(s3_lo, s3_hi));
+        pass1Even8_sve<shift, 2 * line>(dst, vaddq_s16(s0_lo, s0_hi), vaddq_s16(s1_lo, s1_hi),
+                                       vaddq_s16(s2_lo, s2_hi), vaddq_s16(s3_lo, s3_hi));
+#else
+        const int32x4_t c2 = vld1q_s32(t8_even[1]);
+        const int32x4_t c6 = vld1q_s32(t8_even[3]);
 
         int32x4_t e00 = vaddl_s16(vget_low_s16(s0_lo), vget_low_s16(s0_hi));
         int32x4_t e01 = vaddl_s16(vget_high_s16(s0_lo), vget_high_s16(s0_hi));
@@ -254,20 +332,7 @@ static inline void pass1Butterfly16_sve(const int16_t *src, int16_t *dst, intptr
         int32x4_t eeo1 = vsubq_s32(t2, t3);
 
         // Odd parts (k = 1,3,5,7,9,11,13,15)
-        for (int k = 1; k < 16; k += 2)
-        {
-            const int16x8_t c = vld1q_s16(&g_t16[k][0]);
-
-            int64x2_t tt0 = x265_sdotq_s16(vdupq_n_s64(0), c, o0);
-            int64x2_t tt1 = x265_sdotq_s16(vdupq_n_s64(0), c, o1);
-            int64x2_t tt2 = x265_sdotq_s16(vdupq_n_s64(0), c, o2);
-            int64x2_t tt3 = x265_sdotq_s16(vdupq_n_s64(0), c, o3);
-            int32x4_t t01 = vcombine_s32(vmovn_s64(tt0), vmovn_s64(tt1));
-            int32x4_t t23 = vcombine_s32(vmovn_s64(tt2), vmovn_s64(tt3));
-
-            int16x4_t res = vrshrn_n_s32(vpaddq_s32(t01, t23), shift);
-            vst1_s16(dst + k * line, res);
-        }
+        odd16_sve<shift>(dst, o0, o1, o2, o3);
 
         // EO parts (k = 2,6,10,14)
         for (int k = 2; k < 16; k += 8)
@@ -308,6 +373,7 @@ static inline void pass1Butterfly16_sve(const int16_t *src, int16_t *dst, intptr
         int32x4_t res12_hi = vmulq_s32(c6, eeo1);
         int16x4_t res12 = vrshrn_n_s32(vpaddq_s32(res12_lo, res12_hi), shift);
         vst1_s16(dst + 12 * line, res12);
+#endif // X265_DEPTH == 8
 
         dst += 4;
     }
@@ -371,24 +437,38 @@ static inline void pass2Butterfly16_sve(const int16_t *src, int16_t *dst)
         int32x4_t eeo1 = vsubq_s32(t2, t3);
 
         // Odd parts (k = 1,3,5,7,9,11,13,15)
-        for (int k = 1; k < 16; k += 2)
+        const int16x8_t range0 = vorrq_s16(vabdq_s16(s0_lo, s0_hi), vabdq_s16(s1_lo, s1_hi));
+        const int16x8_t range1 = vorrq_s16(vabdq_s16(s2_lo, s2_hi), vabdq_s16(s3_lo, s3_hi));
+        const int16x8_t flags = vorrq_s16(range0, range1);
+        if (vminvq_s16(flags) >= 0)
         {
-            const int16x8_t c = vld1q_s16(&g_t16[k][0]);
-            const int16x8_t neg_c = vnegq_s16(c);
+            const int16x8_t o0 = vsubq_s16(s0_lo, s0_hi);
+            const int16x8_t o1 = vsubq_s16(s1_lo, s1_hi);
+            const int16x8_t o2 = vsubq_s16(s2_lo, s2_hi);
+            const int16x8_t o3 = vsubq_s16(s3_lo, s3_hi);
+            odd16_sve<shift>(dst, o0, o1, o2, o3);
+        }
+        else
+        {
+            for (int k = 1; k < 16; k += 2)
+            {
+                const int16x8_t c = vld1q_s16(&g_t16[k][0]);
+                const int16x8_t neg_c = vnegq_s16(c);
 
-            int64x2_t tt0 = x265_sdotq_s16(vdupq_n_s64(0), c, s0_lo);
-            int64x2_t tt1 = x265_sdotq_s16(vdupq_n_s64(0), c, s1_lo);
-            int64x2_t tt2 = x265_sdotq_s16(vdupq_n_s64(0), c, s2_lo);
-            int64x2_t tt3 = x265_sdotq_s16(vdupq_n_s64(0), c, s3_lo);
-            tt0 = x265_sdotq_s16(tt0, neg_c, s0_hi);
-            tt1 = x265_sdotq_s16(tt1, neg_c, s1_hi);
-            tt2 = x265_sdotq_s16(tt2, neg_c, s2_hi);
-            tt3 = x265_sdotq_s16(tt3, neg_c, s3_hi);
-            int32x4_t t01 = vcombine_s32(vmovn_s64(tt0), vmovn_s64(tt1));
-            int32x4_t t23 = vcombine_s32(vmovn_s64(tt2), vmovn_s64(tt3));
+                int64x2_t tt0 = x265_sdotq_s16(vdupq_n_s64(0), c, s0_lo);
+                int64x2_t tt1 = x265_sdotq_s16(vdupq_n_s64(0), c, s1_lo);
+                int64x2_t tt2 = x265_sdotq_s16(vdupq_n_s64(0), c, s2_lo);
+                int64x2_t tt3 = x265_sdotq_s16(vdupq_n_s64(0), c, s3_lo);
+                tt0 = x265_sdotq_s16(tt0, neg_c, s0_hi);
+                tt1 = x265_sdotq_s16(tt1, neg_c, s1_hi);
+                tt2 = x265_sdotq_s16(tt2, neg_c, s2_hi);
+                tt3 = x265_sdotq_s16(tt3, neg_c, s3_hi);
+                int32x4_t t01 = vcombine_s32(vmovn_s64(tt0), vmovn_s64(tt1));
+                int32x4_t t23 = vcombine_s32(vmovn_s64(tt2), vmovn_s64(tt3));
 
-            int16x4_t res = vrshrn_n_s32(vpaddq_s32(t01, t23), shift);
-            vst1_s16(dst + k * line, res);
+                int16x4_t res = vrshrn_n_s32(vpaddq_s32(t01, t23), shift);
+                vst1_s16(dst + k * line, res);
+            }
         }
 
         // EO parts (k = 2,6,10,14)
@@ -431,6 +511,52 @@ static inline void pass2Butterfly16_sve(const int16_t *src, int16_t *dst)
     }
 }
 
+template<int shift>
+static inline void odd32_sve(int16_t *dst, int16x8_t o00, int16x8_t o01,
+                             int16x8_t o10, int16x8_t o11,
+                             int16x8_t o20, int16x8_t o21,
+                             int16x8_t o30, int16x8_t o31)
+{
+    const int line = 32;
+    const int16x8_t odd0_lo = vcombine_s16(vget_low_s16(o00),
+                                           vget_low_s16(o10));
+    const int16x8_t odd0_hi = vcombine_s16(vget_high_s16(o00),
+                                           vget_high_s16(o10));
+    const int16x8_t odd1_lo = vcombine_s16(vget_low_s16(o01),
+                                           vget_low_s16(o11));
+    const int16x8_t odd1_hi = vcombine_s16(vget_high_s16(o01),
+                                           vget_high_s16(o11));
+    const int16x8_t odd2_lo = vcombine_s16(vget_low_s16(o20),
+                                           vget_low_s16(o30));
+    const int16x8_t odd2_hi = vcombine_s16(vget_high_s16(o20),
+                                           vget_high_s16(o30));
+    const int16x8_t odd3_lo = vcombine_s16(vget_low_s16(o21),
+                                           vget_low_s16(o31));
+    const int16x8_t odd3_hi = vcombine_s16(vget_high_s16(o21),
+                                           vget_high_s16(o31));
+
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+    for (int k = 1; k < 32; k += 2)
+    {
+        const int16x8x2_t c01 = vld1q_s16_x2(&g_t32[k][0]);
+
+        int64x2_t tt01 = x265_sdotq_lane_s16(vdupq_n_s64(0), odd0_lo, c01.val[0], 0);
+        int64x2_t tt23 = x265_sdotq_lane_s16(vdupq_n_s64(0), odd2_lo, c01.val[0], 0);
+        tt01 = x265_sdotq_lane_s16(tt01, odd0_hi, c01.val[0], 1);
+        tt23 = x265_sdotq_lane_s16(tt23, odd2_hi, c01.val[0], 1);
+        tt01 = x265_sdotq_lane_s16(tt01, odd1_lo, c01.val[1], 0);
+        tt23 = x265_sdotq_lane_s16(tt23, odd3_lo, c01.val[1], 0);
+        tt01 = x265_sdotq_lane_s16(tt01, odd1_hi, c01.val[1], 1);
+        tt23 = x265_sdotq_lane_s16(tt23, odd3_hi, c01.val[1], 1);
+
+        int32x4_t tt0123 = vcombine_s32(vmovn_s64(tt01), vmovn_s64(tt23));
+        int16x4_t res = vrshrn_n_s32(tt0123, shift);
+        vst1_s16(dst + k * line, res);
+    }
+}
+
 static inline void pass1Butterfly32_sve(const int16_t *src, int16_t *dst, intptr_t srcStride)
 {
     const int shift = 4 + X265_DEPTH - 8;
@@ -452,6 +578,26 @@ static inline void pass1Butterfly32_sve(const int16_t *src, int16_t *dst, intptr
         in3.val[2] = rev16(in3.val[2]);
         in3.val[3] = rev16(in3.val[3]);
 
+#if X265_DEPTH == 8
+        odd32_sve<shift>(dst, vsubq_s16(in0.val[0], in0.val[3]), vsubq_s16(in0.val[1], in0.val[2]),
+                         vsubq_s16(in1.val[0], in1.val[3]), vsubq_s16(in1.val[1], in1.val[2]),
+                         vsubq_s16(in2.val[0], in2.val[3]), vsubq_s16(in2.val[1], in2.val[2]),
+                         vsubq_s16(in3.val[0], in3.val[3]), vsubq_s16(in3.val[1], in3.val[2]));
+
+        const int16x8_t e00 = vaddq_s16(in0.val[0], in0.val[3]);
+        const int16x8_t e10 = vaddq_s16(in1.val[0], in1.val[3]);
+        const int16x8_t e20 = vaddq_s16(in2.val[0], in2.val[3]);
+        const int16x8_t e30 = vaddq_s16(in3.val[0], in3.val[3]);
+        const int16x8_t e01 = rev16(vaddq_s16(in0.val[1], in0.val[2]));
+        const int16x8_t e11 = rev16(vaddq_s16(in1.val[1], in1.val[2]));
+        const int16x8_t e21 = rev16(vaddq_s16(in2.val[1], in2.val[2]));
+        const int16x8_t e31 = rev16(vaddq_s16(in3.val[1], in3.val[2]));
+
+        odd16_sve<shift, 2 * line>(dst, vsubq_s16(e00, e01), vsubq_s16(e10, e11),
+                                  vsubq_s16(e20, e21), vsubq_s16(e30, e31));
+        pass1Even8_sve<shift, 4 * line>(dst, vaddq_s16(e00, e01), vaddq_s16(e10, e11),
+                                       vaddq_s16(e20, e21), vaddq_s16(e30, e31));
+#else
         int32x4_t e00 = vaddl_s16(vget_low_s16(in0.val[0]),
                                   vget_low_s16(in0.val[3]));
         int32x4_t e01 = vaddl_s16(vget_high_s16(in0.val[0]),
@@ -552,40 +698,7 @@ static inline void pass1Butterfly32_sve(const int16_t *src, int16_t *dst, intptr
         int32x4_t eeeo0 = vsubq_s32(t0, t1);
         int32x4_t eeeo1 = vsubq_s32(t2, t3);
 
-        const int16x8_t odd0_lo = vcombine_s16(vget_low_s16(o00),
-                                               vget_low_s16(o10));
-        const int16x8_t odd0_hi = vcombine_s16(vget_high_s16(o00),
-                                               vget_high_s16(o10));
-        const int16x8_t odd1_lo = vcombine_s16(vget_low_s16(o01),
-                                               vget_low_s16(o11));
-        const int16x8_t odd1_hi = vcombine_s16(vget_high_s16(o01),
-                                               vget_high_s16(o11));
-        const int16x8_t odd2_lo = vcombine_s16(vget_low_s16(o20),
-                                               vget_low_s16(o30));
-        const int16x8_t odd2_hi = vcombine_s16(vget_high_s16(o20),
-                                               vget_high_s16(o30));
-        const int16x8_t odd3_lo = vcombine_s16(vget_low_s16(o21),
-                                               vget_low_s16(o31));
-        const int16x8_t odd3_hi = vcombine_s16(vget_high_s16(o21),
-                                               vget_high_s16(o31));
-
-        for (int k = 1; k < 32; k += 2)
-        {
-            const int16x8x2_t c01 = vld1q_s16_x2(&g_t32[k][0]);
-
-            int64x2_t tt01 = x265_sdotq_lane_s16(vdupq_n_s64(0), odd0_lo, c01.val[0], 0);
-            int64x2_t tt23 = x265_sdotq_lane_s16(vdupq_n_s64(0), odd2_lo, c01.val[0], 0);
-            tt01 = x265_sdotq_lane_s16(tt01, odd0_hi, c01.val[0], 1);
-            tt23 = x265_sdotq_lane_s16(tt23, odd2_hi, c01.val[0], 1);
-            tt01 = x265_sdotq_lane_s16(tt01, odd1_lo, c01.val[1], 0);
-            tt23 = x265_sdotq_lane_s16(tt23, odd3_lo, c01.val[1], 0);
-            tt01 = x265_sdotq_lane_s16(tt01, odd1_hi, c01.val[1], 1);
-            tt23 = x265_sdotq_lane_s16(tt23, odd3_hi, c01.val[1], 1);
-
-            int32x4_t tt0123 = vcombine_s32(vmovn_s64(tt01), vmovn_s64(tt23));
-            int16x4_t res = vrshrn_n_s32(tt0123, shift);
-            vst1_s16(dst + k * line, res);
-        }
+        odd32_sve<shift>(dst, o00, o01, o10, o11, o20, o21, o30, o31);
 
         for (int k = 2; k < 32; k += 4)
         {
@@ -641,6 +754,7 @@ static inline void pass1Butterfly32_sve(const int16_t *src, int16_t *dst, intptr
         int16x4_t res24 = vrshrn_n_s32(vpaddq_s32(vmulq_s32(c24, eeeo0),
                                                   vmulq_s32(c24, eeeo1)), shift);
         vst1_s16(dst + 24 * line, res24);
+#endif // X265_DEPTH == 8
 
         dst += 4;
     }
@@ -667,52 +781,59 @@ static inline void pass2Butterfly32_sve(const int16_t *src, int16_t *dst)
         in3.val[2] = rev16(in3.val[2]);
         in3.val[3] = rev16(in3.val[3]);
 
-        for (int k = 1; k < 32; k += 2)
+        const int16x8_t range0 = vorrq_s16(vabdq_s16(in0.val[0], in0.val[3]),
+                                          vabdq_s16(in0.val[1], in0.val[2]));
+        const int16x8_t range1 = vorrq_s16(vabdq_s16(in1.val[0], in1.val[3]),
+                                          vabdq_s16(in1.val[1], in1.val[2]));
+        const int16x8_t range2 = vorrq_s16(vabdq_s16(in2.val[0], in2.val[3]),
+                                          vabdq_s16(in2.val[1], in2.val[2]));
+        const int16x8_t range3 = vorrq_s16(vabdq_s16(in3.val[0], in3.val[3]),
+                                          vabdq_s16(in3.val[1], in3.val[2]));
+        const int16x8_t flags = vorrq_s16(vorrq_s16(range0, range1), vorrq_s16(range2, range3));
+        if (vminvq_s16(flags) >= 0)
         {
-            const int16x8x2_t c01 = vld1q_s16_x2(&g_t32[k][0]);
-
-            const int16x8_t neg_c0 = vnegq_s16(c01.val[0]);
-            const int16x8_t neg_c1 = vnegq_s16(c01.val[1]);
-
-            int64x2_t tt0 = x265_sdotq_s16(vdupq_n_s64(0), in0.val[0], c01.val[0]);
-            int64x2_t tt1 = x265_sdotq_s16(vdupq_n_s64(0), in1.val[0], c01.val[0]);
-            int64x2_t tt2 = x265_sdotq_s16(vdupq_n_s64(0), in2.val[0], c01.val[0]);
-            int64x2_t tt3 = x265_sdotq_s16(vdupq_n_s64(0), in3.val[0], c01.val[0]);
-            tt0 = x265_sdotq_s16(tt0, in0.val[1], c01.val[1]);
-            tt1 = x265_sdotq_s16(tt1, in1.val[1], c01.val[1]);
-            tt2 = x265_sdotq_s16(tt2, in2.val[1], c01.val[1]);
-            tt3 = x265_sdotq_s16(tt3, in3.val[1], c01.val[1]);
-            tt0 = x265_sdotq_s16(tt0, in0.val[3], neg_c0);
-            tt1 = x265_sdotq_s16(tt1, in1.val[3], neg_c0);
-            tt2 = x265_sdotq_s16(tt2, in2.val[3], neg_c0);
-            tt3 = x265_sdotq_s16(tt3, in3.val[3], neg_c0);
-            tt0 = x265_sdotq_s16(tt0, in0.val[2], neg_c1);
-            tt1 = x265_sdotq_s16(tt1, in1.val[2], neg_c1);
-            tt2 = x265_sdotq_s16(tt2, in2.val[2], neg_c1);
-            tt3 = x265_sdotq_s16(tt3, in3.val[2], neg_c1);
-
-            int32x4_t t01 = vcombine_s32(vmovn_s64(tt0), vmovn_s64(tt1));
-            int32x4_t t23 = vcombine_s32(vmovn_s64(tt2), vmovn_s64(tt3));
-            int16x4_t res = vrshrn_n_s32(vpaddq_s32(t01, t23), shift);
-            vst1_s16(dst + k * line + i, res);
+            const int16x8_t o00 = vsubq_s16(in0.val[0], in0.val[3]);
+            const int16x8_t o01 = vsubq_s16(in0.val[1], in0.val[2]);
+            const int16x8_t o10 = vsubq_s16(in1.val[0], in1.val[3]);
+            const int16x8_t o11 = vsubq_s16(in1.val[1], in1.val[2]);
+            const int16x8_t o20 = vsubq_s16(in2.val[0], in2.val[3]);
+            const int16x8_t o21 = vsubq_s16(in2.val[1], in2.val[2]);
+            const int16x8_t o30 = vsubq_s16(in3.val[0], in3.val[3]);
+            const int16x8_t o31 = vsubq_s16(in3.val[1], in3.val[2]);
+            odd32_sve<shift>(dst, o00, o01, o10, o11, o20, o21, o30, o31);
         }
-    }
+        else
+        {
+            for (int k = 1; k < 32; k += 2)
+            {
+                const int16x8x2_t c01 = vld1q_s16_x2(&g_t32[k][0]);
 
-    for (int i = 0; i < line; i += 4)
-    {
-        int16x8x4_t in0 = vld1q_s16_x4(src + (i + 0) * line);
-        int16x8x4_t in1 = vld1q_s16_x4(src + (i + 1) * line);
-        int16x8x4_t in2 = vld1q_s16_x4(src + (i + 2) * line);
-        int16x8x4_t in3 = vld1q_s16_x4(src + (i + 3) * line);
+                const int16x8_t neg_c0 = vnegq_s16(c01.val[0]);
+                const int16x8_t neg_c1 = vnegq_s16(c01.val[1]);
 
-        in0.val[2] = rev16(in0.val[2]);
-        in0.val[3] = rev16(in0.val[3]);
-        in1.val[2] = rev16(in1.val[2]);
-        in1.val[3] = rev16(in1.val[3]);
-        in2.val[2] = rev16(in2.val[2]);
-        in2.val[3] = rev16(in2.val[3]);
-        in3.val[2] = rev16(in3.val[2]);
-        in3.val[3] = rev16(in3.val[3]);
+                int64x2_t tt0 = x265_sdotq_s16(vdupq_n_s64(0), in0.val[0], c01.val[0]);
+                int64x2_t tt1 = x265_sdotq_s16(vdupq_n_s64(0), in1.val[0], c01.val[0]);
+                int64x2_t tt2 = x265_sdotq_s16(vdupq_n_s64(0), in2.val[0], c01.val[0]);
+                int64x2_t tt3 = x265_sdotq_s16(vdupq_n_s64(0), in3.val[0], c01.val[0]);
+                tt0 = x265_sdotq_s16(tt0, in0.val[1], c01.val[1]);
+                tt1 = x265_sdotq_s16(tt1, in1.val[1], c01.val[1]);
+                tt2 = x265_sdotq_s16(tt2, in2.val[1], c01.val[1]);
+                tt3 = x265_sdotq_s16(tt3, in3.val[1], c01.val[1]);
+                tt0 = x265_sdotq_s16(tt0, in0.val[3], neg_c0);
+                tt1 = x265_sdotq_s16(tt1, in1.val[3], neg_c0);
+                tt2 = x265_sdotq_s16(tt2, in2.val[3], neg_c0);
+                tt3 = x265_sdotq_s16(tt3, in3.val[3], neg_c0);
+                tt0 = x265_sdotq_s16(tt0, in0.val[2], neg_c1);
+                tt1 = x265_sdotq_s16(tt1, in1.val[2], neg_c1);
+                tt2 = x265_sdotq_s16(tt2, in2.val[2], neg_c1);
+                tt3 = x265_sdotq_s16(tt3, in3.val[2], neg_c1);
+
+                int32x4_t t01 = vcombine_s32(vmovn_s64(tt0), vmovn_s64(tt1));
+                int32x4_t t23 = vcombine_s32(vmovn_s64(tt2), vmovn_s64(tt3));
+                int16x4_t res = vrshrn_n_s32(vpaddq_s32(t01, t23), shift);
+                vst1_s16(dst + k * line, res);
+            }
+        }
 
         int32x4_t e00 = vaddl_s16(vget_low_s16(in0.val[0]),
                                   vget_low_s16(in0.val[3]));
