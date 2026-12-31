@@ -397,6 +397,10 @@ void OrigPicBuffer::setOrigPicList(Frame* inFrame, int frameCnt)
 {
     Slice* slice = inFrame->m_encData->m_slice;
     uint8_t j = 0;
+    /* a filtered frame still has to read its first m_numRef neighbours: FrameEncoder::compressFrame()
+     * releases those after the filter. Neighbours that arrived after the filter decision are not read */
+    const int numHeld = inFrame->m_lowres.bApplyFilter ? inFrame->m_mcstf->m_numRef : 0;
+
     for (int iterPOC = (inFrame->m_poc - inFrame->m_mcstf->m_range);
         iterPOC <= (inFrame->m_poc + inFrame->m_mcstf->m_range); iterPOC++)
     {
@@ -412,19 +416,8 @@ void OrigPicBuffer::setOrigPicList(Frame* inFrame, int frameCnt)
             if (iterFrame != NULL)
             {
                 slice->m_mcstfRefFrameList[1][j] = iterFrame;
-                iterFrame->m_refPicCnt[1]--;
-            }
-
-            iterFrame = m_mcstfOrigPicList.getPOCMCSTF(iterPOC);
-            if (iterFrame != NULL)
-            {
-
-                slice->m_mcstfRefFrameList[1][j] = iterFrame;
-
-                iterFrame->m_refPicCnt[1]--;
-                Frame *cFrame = m_mcstfOrigPicList.getPOCMCSTF(inFrame->m_poc);
-                X265_CHECK(cFrame, "Reference frame not found in encoded OPB");
-                cFrame->m_refPicCnt[1]--;
+                if (j >= numHeld)
+                    --iterFrame->m_refPicCnt[1];
             }
             j++;
         }
@@ -443,21 +436,6 @@ void OrigPicBuffer::recycleOrigPicList()
         {
             m_mcstfPicList.removeMCSTF(*curFrame);
             iterFrame = m_mcstfPicList.first();
-        }
-    }
-
-    iterFrame = m_mcstfOrigPicList.first();
-
-    while (iterFrame)
-    {
-        Frame *curFrame = iterFrame;
-        iterFrame = iterFrame->m_nextMCSTF;
-        if (!curFrame->m_refPicCnt[1])
-        {
-            m_mcstfOrigPicList.removeMCSTF(*curFrame);
-            *curFrame->m_isSubSampled = false;
-            m_mcstfOrigPicFreeList.pushFrontMCSTF(*curFrame);
-            iterFrame = m_mcstfOrigPicList.first();
         }
     }
 }

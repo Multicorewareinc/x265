@@ -760,6 +760,9 @@ void FrameEncoder::compressFrame(int layer)
     {
         m_frame[layer]->m_mcstf->m_QP = qp;
         m_frame[layer]->m_mcstf->bilateralFilter(m_frame[layer], m_frame[layer]->m_mcstfRefList, m_mcstfCompensatedPics, m_pool);
+        /* the filter has read its references: release the ones setOrigPicList() kept, also when the filter was skipped */
+        for (int i = 0; i < m_frame[layer]->m_mcstf->m_numRef; i++)
+            --m_frame[layer]->m_encData->m_slice->m_mcstfRefFrameList[1][i]->m_refPicCnt[1];
     }
 
     if (m_nr)
