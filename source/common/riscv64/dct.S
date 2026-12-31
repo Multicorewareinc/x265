@@ -760,11 +760,22 @@ endfunc
     vlse16.v        \d4, (t4), \strided
 .endm
 
-.macro DCT32_SUB d1, d2, d3, d4, src1, src2, src3, src4, src5, src6, src7, src8
-    vsub.vv         \d1, \src1, \src2
-    vsub.vv         \d2, \src3, \src4
-    vsub.vv         \d3, \src5, \src6
-    vsub.vv         \d4, \src7, \src8
+// The second pass takes full-range 16-bit inputs, so the differences need 17 bits.
+.macro DCT32_WSUB d1, d2, d3, d4, src1, src2, src3, src4, src5, src6, src7, src8
+    vwsub.vv        \d1, \src1, \src2
+    vwsub.vv        \d2, \src3, \src4
+    vwsub.vv        \d3, \src5, \src6
+    vwsub.vv        \d4, \src7, \src8
+.endm
+
+// Turn the widened differences a - b into the sums a + b by adding 2 * b.
+// This needs only b, so the registers of a are free while a - b is in use.
+.macro DCT32_WSUB2ADD d1, d2, d3, d4, b1, b2, b3, b4
+    li              t1, 2
+    vwmacc.vx       \d1, t1, \b1
+    vwmacc.vx       \d2, t1, \b2
+    vwmacc.vx       \d3, t1, \b3
+    vwmacc.vx       \d4, t1, \b4
 .endm
 
 .macro DCT32_ADD w, d1, d2, d3, d4, src1, src2, src3, src4, src5, src6, src7, src8
@@ -831,62 +842,56 @@ endfunc
     DCT32_LOAD16_LINE \src, \strided, 24, 27, 28, 31, v12, v13, v14, v15
 
     // O dstline 1 3 5 7
-    DCT32_SUB  v16, v17, v18, v19, v0, v15, v1, v14, v2, v13, v3, v12
-    DCT32_SUB  v28, v29, v30, v31, v4, v11, v5, v10, v6, v9, v7, v8
-    DCT32_MUL_1V4IMM vw, 90, 90, 88, 85, v16, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 85, 46, -13, -67, v17, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 82, 22, -54, -90, v18, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 67, -54, -78, 38, v19, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 61, -73, -46, 82, v28, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 38, -88, 73, -4, v29, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 31, -78, 90, -61, v30, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 4, -13, 22, -31, v31, v20, v22, v24, v26
+    DCT32_WSUB v16, v18, v20, v22, v0, v15, v1, v14, v2, v13, v3, v12
+    DCT32_WSUB v24, v26, v28, v30, v4, v11, v5, v10, v6, v9, v7, v8
     vsetivli        zero, 8, e32, m2, ta, ma
-    TEMP_STORE      32, v20, v22, v24, v26
-    vsetivli        zero, 8, e16, m1, ta, ma
+    DCT32_MUL_1V4IMM v, 90, 90, 88, 85, v16, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 85, 46, -13, -67, v18, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 82, 22, -54, -90, v20, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 67, -54, -78, 38, v22, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 61, -73, -46, 82, v24, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 38, -88, 73, -4, v26, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 31, -78, 90, -61, v28, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 4, -13, 22, -31, v30, v0, v2, v4, v6
+    TEMP_STORE      32, v0, v2, v4, v6
 
     // O dstline 9 11 13 15
-    DCT32_MUL_1V4IMM vw, 82, 78, 73, 67, v16, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, -90, -73, -22, 38, v17, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, -61, 13, 78, 85, v18, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 85, -22, -90,  4, v19, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 31, -88, -13, 90, v28, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, -67, 90, -46, -31, v29, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 4, 54, -88, 82, v30, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 38, -46, 54, -61, v31, v20, v22, v24, v26
-    vsetivli        zero, 8, e32, m2, ta, ma
-    TEMP_STORE      32, v20, v22, v24, v26
-    vsetivli        zero, 8, e16, m1, ta, ma
+    DCT32_MUL_1V4IMM v, 82, 78, 73, 67, v16, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, -90, -73, -22, 38, v18, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, -61, 13, 78, 85, v20, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 85, -22, -90,  4, v22, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 31, -88, -13, 90, v24, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, -67, 90, -46, -31, v26, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 4, 54, -88, 82, v28, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 38, -46, 54, -61, v30, v0, v2, v4, v6
+    TEMP_STORE      32, v0, v2, v4, v6
 
     // O dstline 17 19 21 23
-    DCT32_MUL_1V4IMM vw, 61, 54, 46, 38, v16, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 82, 88, 54, -4, v17, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 31, -46, -90, -67, v18, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 90, 13, -88, -31, v19, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, -4, -90, 22, 85, v28, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 85, -78, 13, 61, v29, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, -38, -22, 73, -90, v30, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 67, -73, 78, -82, v31, v20, v22, v24, v26
-    vsetivli        zero, 8, e32, m2, ta, ma
-    TEMP_STORE      32, v20, v22, v24, v26
-    vsetivli        zero, 8, e16, m1, ta, ma
+    DCT32_MUL_1V4IMM v, 61, 54, 46, 38, v16, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 82, 88, 54, -4, v18, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 31, -46, -90, -67, v20, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 90, 13, -88, -31, v22, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, -4, -90, 22, 85, v24, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 85, -78, 13, 61, v26, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, -38, -22, 73, -90, v28, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 67, -73, 78, -82, v30, v0, v2, v4, v6
+    TEMP_STORE      32, v0, v2, v4, v6
 
     // O dstline 25 27 29 31
-    DCT32_MUL_1V4IMM vw, 31, 22, 13, 4, v16, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, -61, -90, -78, -31, v17, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 4, 73, 88, 38, v18, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 82, 46, -73, -61, v19, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, -38, -78, 54, 67, v28, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, -90, 54, 22, -82, v29, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 67, -13, -46, 85, v30, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 85, -88, 90, -90, v31, v20, v22, v24, v26
-    vsetivli        zero, 8, e32, m2, ta, ma
-    TEMP_STORE      32, v20, v22, v24, v26
+    DCT32_MUL_1V4IMM v, 31, 22, 13, 4, v16, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, -61, -90, -78, -31, v18, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 4, 73, 88, 38, v20, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 82, 46, -73, -61, v22, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, -38, -78, 54, 67, v24, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, -90, 54, 22, -82, v26, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 67, -13, -46, 85, v28, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 85, -88, 90, -90, v30, v0, v2, v4, v6
+    TEMP_STORE      32, v0, v2, v4, v6
     vsetivli        zero, 8, e16, m1, ta, ma
 
     // E  0 3 4 7 8 11 12 15
-    DCT32_ADD   vw, v16, v18, v20, v22, v0, v15, v1, v14, v2, v13, v3, v12
-    DCT32_ADD   vw, v24, v26, v28, v30, v4, v11, v5, v10, v6, v9, v7, v8
+    DCT32_WSUB2ADD v16, v18, v20, v22, v15, v14, v13, v12
+    DCT32_WSUB2ADD v24, v26, v28, v30, v11, v10, v9, v8
 
     // EE/EO 0 3 4 7
     vsetivli        zero, 8, e32, m2, ta, ma
@@ -925,82 +930,82 @@ endfunc
     DCT32_LOAD16_LINE \src, \strided, 25, 26, 29, 30, v12, v13, v14, v15
 
     // O dstline 1 3
-    DCT32_SUB  v16, v17, v18, v19, v0, v15, v1, v14, v2, v13, v3, v12
-    DCT32_SUB  v28, v29, v30, v31, v4, v11, v5, v10, v6, v9, v7, v8
-    DCT32_MUL_2x1V2IMM vw, 90, 82, 88, 67, v16, v17, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, 78, -4, 73, -31, v18, v19, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, 54, -85, 46, -90, v28, v29, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, 22, -61, 13, -38, v30, v31, v20, v22
+    DCT32_WSUB v16, v18, v20, v22, v0, v15, v1, v14, v2, v13, v3, v12
+    DCT32_WSUB v24, v26, v28, v30, v4, v11, v5, v10, v6, v9, v7, v8
     vsetivli        zero, 8, e32, m2, ta, ma
-    TEMP_LOAD2      26, v24, v26
-    DCT32_STORE_2L  \dst, 64, 1, 3, \shift, v24, v26, v20, v22
+    DCT32_MUL_2x1V2IMM v, 90, 82, 88, 67, v16, v18, v0, v2
+    DCT32_MULADD_2x1V2IMM v, 78, -4, 73, -31, v20, v22, v0, v2
+    DCT32_MULADD_2x1V2IMM v, 54, -85, 46, -90, v24, v26, v0, v2
+    DCT32_MULADD_2x1V2IMM v, 22, -61, 13, -38, v28, v30, v0, v2
+    TEMP_LOAD2      26, v4, v6
+    DCT32_STORE_2L  \dst, 64, 1, 3, \shift, v4, v6, v0, v2
+    vsetivli        zero, 8, e32, m2, ta, ma
 
     // O dstline 5 7
-    DCT32_MUL_2x1V2IMM vw, 67, 46, 31, -13, v16, v17, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, -82, -73, -90, -22, v18, v19, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, -4, 88, 38, 54, v28, v29, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, 85, -90, 61, -78, v30, v31, v20, v22
+    DCT32_MUL_2x1V2IMM v, 67, 46, 31, -13, v16, v18, v0, v2
+    DCT32_MULADD_2x1V2IMM v, -82, -73, -90, -22, v20, v22, v0, v2
+    DCT32_MULADD_2x1V2IMM v, -4, 88, 38, 54, v24, v26, v0, v2
+    DCT32_MULADD_2x1V2IMM v, 85, -90, 61, -78, v28, v30, v0, v2
+    TEMP_LOAD2      28, v4, v6
+    DCT32_STORE_2L  \dst, 64, 5, 7, \shift, v4, v6, v0, v2
     vsetivli        zero, 8, e32, m2, ta, ma
-    TEMP_LOAD2      28, v24, v26
-    DCT32_STORE_2L  \dst, 64, 5, 7, \shift, v24, v26, v20, v22
 
     // O dstline 9 11
-    DCT32_MUL_2x1V2IMM vw, 22, -4, -54, -82, v16, v17, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, 13, 85, 78, 67, v18, v19, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, -46, -61, -90, 31, v28, v29, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, 73, -38, 88, -90, v30, v31, v20, v22
+    DCT32_MUL_2x1V2IMM v, 22, -4, -54, -82, v16, v18, v0, v2
+    DCT32_MULADD_2x1V2IMM v, 13, 85, 78, 67, v20, v22, v0, v2
+    DCT32_MULADD_2x1V2IMM v, -46, -61, -90, 31, v24, v26, v0, v2
+    DCT32_MULADD_2x1V2IMM v, 73, -38, 88, -90, v28, v30, v0, v2
+    TEMP_LOAD2      22, v4, v6
+    DCT32_STORE_2L  \dst, 64, 9, 11, \shift, v4, v6, v0, v2
     vsetivli        zero, 8, e32, m2, ta, ma
-    TEMP_LOAD2      22, v24, v26
-    DCT32_STORE_2L  \dst, 64, 9, 11, \shift, v24, v26, v20, v22
 
     // O dstline 13 15
-    DCT32_MUL_2x1V2IMM vw, -31, -54, -90, -78, v16, v17, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, 67, -22, -38, -90, v18, v19, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, 82, 13, 61, -88, v28, v29, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, -4, 46, 85, -73, v30, v31, v20, v22
+    DCT32_MUL_2x1V2IMM v, -31, -54, -90, -78, v16, v18, v0, v2
+    DCT32_MULADD_2x1V2IMM v, 67, -22, -38, -90, v20, v22, v0, v2
+    DCT32_MULADD_2x1V2IMM v, 82, 13, 61, -88, v24, v26, v0, v2
+    DCT32_MULADD_2x1V2IMM v, -4, 46, 85, -73, v28, v30, v0, v2
+    TEMP_LOAD2      24, v4, v6
+    DCT32_STORE_2L  \dst, 64, 13, 15, \shift, v4, v6, v0, v2
     vsetivli        zero, 8, e32, m2, ta, ma
-    TEMP_LOAD2      24, v24, v26
-    DCT32_STORE_2L  \dst, 64, 13, 15, \shift, v24, v26, v20, v22
 
     // O dstline 17 19
-    DCT32_MUL_2x1V2IMM vw, -73, -85, -46, -4, v16, v17, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, -88, -61, -13, 82, v18, v19, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, -90, 38, 22, 67, v28, v29, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, -78, 90, 54, -31, v30, v31, v20, v22
+    DCT32_MUL_2x1V2IMM v, -73, -85, -46, -4, v16, v18, v0, v2
+    DCT32_MULADD_2x1V2IMM v, -88, -61, -13, 82, v20, v22, v0, v2
+    DCT32_MULADD_2x1V2IMM v, -90, 38, 22, 67, v24, v26, v0, v2
+    DCT32_MULADD_2x1V2IMM v, -78, 90, 54, -31, v28, v30, v0, v2
+    TEMP_LOAD2      18, v4, v6
+    DCT32_STORE_2L  \dst, 64, 17, 19, \shift, v4, v6, v0, v2
     vsetivli        zero, 8, e32, m2, ta, ma
-    TEMP_LOAD2      18, v24, v26
-    DCT32_STORE_2L  \dst, 64, 17, 19, \shift, v24, v26, v20, v22
 
     // O dstline 21 23
-    DCT32_MUL_2x1V2IMM vw, -90, -88, 38, 73, v16, v17, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, 31, 90, 61, -46, v18, v19, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, 67, -78, -85, 13, v28, v29, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, -82, 54, 4, 22, v30, v31, v20, v22
+    DCT32_MUL_2x1V2IMM v, -90, -88, 38, 73, v16, v18, v0, v2
+    DCT32_MULADD_2x1V2IMM v, 31, 90, 61, -46, v20, v22, v0, v2
+    DCT32_MULADD_2x1V2IMM v, 67, -78, -85, 13, v24, v26, v0, v2
+    DCT32_MULADD_2x1V2IMM v, -82, 54, 4, 22, v28, v30, v0, v2
+    TEMP_LOAD2      20, v4, v6
+    DCT32_STORE_2L  \dst, 64, 21, 23, \shift, v4, v6, v0, v2
     vsetivli        zero, 8, e32, m2, ta, ma
-    TEMP_LOAD2      20, v24, v26
-    DCT32_STORE_2L  \dst, 64, 21, 23, \shift, v24, v26, v20, v22
 
     // O dstline 25 27
-    DCT32_MUL_2x1V2IMM vw, -78, -61, 90, 85, v16, v17, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, 54, -38, -88, -4, v18, v19, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, -22, 90, 73, -82, v28, v29, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, -13, -31, -46, 67, v30, v31, v20, v22
+    DCT32_MUL_2x1V2IMM v, -78, -61, 90, 85, v16, v18, v0, v2
+    DCT32_MULADD_2x1V2IMM v, 54, -38, -88, -4, v20, v22, v0, v2
+    DCT32_MULADD_2x1V2IMM v, -22, 90, 73, -82, v24, v26, v0, v2
+    DCT32_MULADD_2x1V2IMM v, -13, -31, -46, 67, v28, v30, v0, v2
+    TEMP_LOAD2      14, v4, v6
+    DCT32_STORE_2L  \dst, 64, 25, 27, \shift, v4, v6, v0, v2
     vsetivli        zero, 8, e32, m2, ta, ma
-    TEMP_LOAD2      14, v24, v26
-    DCT32_STORE_2L  \dst, 64, 25, 27, \shift, v24, v26, v20, v22
 
     // O dstline 29 31
-    DCT32_MUL_2x1V2IMM vw, -38, -13, 61, 22, v16, v17, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, -90, -46, 85, 54, v18, v19, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, -31, -73, 4, 78, v28, v29, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, 67, -88, -82, 90, v30, v31, v20, v22
-    vsetivli        zero, 8, e32, m2, ta, ma
-    TEMP_LOAD2      16, v24, v26
-    DCT32_STORE_2L  \dst, 64, 29, 31, \shift, v24, v26, v20, v22
+    DCT32_MUL_2x1V2IMM v, -38, -13, 61, 22, v16, v18, v0, v2
+    DCT32_MULADD_2x1V2IMM v, -90, -46, 85, 54, v20, v22, v0, v2
+    DCT32_MULADD_2x1V2IMM v, -31, -73, 4, 78, v24, v26, v0, v2
+    DCT32_MULADD_2x1V2IMM v, 67, -88, -82, 90, v28, v30, v0, v2
+    TEMP_LOAD2      16, v4, v6
+    DCT32_STORE_2L  \dst, 64, 29, 31, \shift, v4, v6, v0, v2
 
     // E  1 2 5 6 9 10 13 14
-    DCT32_ADD   vw, v16, v18, v20, v22, v0, v15, v1, v14, v2, v13, v3, v12
-    DCT32_ADD   vw, v24, v26, v28, v30, v4, v11, v5, v10, v6, v9, v7, v8
+    DCT32_WSUB2ADD v16, v18, v20, v22, v15, v14, v13, v12
+    DCT32_WSUB2ADD v24, v26, v28, v30, v11, v10, v9, v8
 
     // EE/EO 1 2 5 6
     vsetivli        zero, 8, e32, m2, ta, ma
@@ -1064,37 +1069,38 @@ endfunc
     DCT32_LOAD16_LINE \src, \strided, 12, 13, 14, 15, v12, v13, v14, v15
 
     // O 0~7
-    DCT32_SUB  v16, v17, v18, v19, v0, v15, v1, v14, v2, v13, v3, v12
-    DCT32_SUB  v28, v29, v30, v31, v4, v11, v5, v10, v6, v9, v7, v8
+    DCT32_WSUB v16, v18, v20, v22, v0, v15, v1, v14, v2, v13, v3, v12
+    DCT32_WSUB v24, v26, v28, v30, v4, v11, v5, v10, v6, v9, v7, v8
+    vsetvli         zero, t6, e32, m2, ta, ma
 
-    // dst 1 3
-    DCT32_MUL_2x1V2IMM vw, 90, 87, 87, 57, v16, v17, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, 80, 9, 70, -43, v18, v19, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, 57, -80, 43, -90, v28, v29, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, 25, -70, 9, -25, v30, v31, v20, v22
-    DCT_STORE_2L  \dst, 32, 1, 3, \shift, v24, v26, v20, v22
-
-    // dst 5 7
-    DCT32_MUL_2x1V2IMM vw, 80, 70, 9, -43, v16, v17, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, -70, -87, -87, 9, v18, v19, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, -25, 90, 57, 25, v28, v29, v20, v22
-    DCT32_MULADD_2x1V2IMM vw, 90, -80, 43, -57, v30, v31, v20, v22
-    DCT_STORE_2L  \dst, 32, 5, 7, \shift, v24, v26, v20, v22
+    // dst 1 3 5 7
+    DCT32_MUL_1V4IMM v, 90, 87, 80, 70, v16, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 87, 57, 9, -43, v18, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 80, 9, -70, -87, v20, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 70, -43, -87, 9, v22, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 57, -80, -25, 90, v24, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 43, -90, 57, 25, v26, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 25, -70, 90, -80, v28, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 9, -25, 43, -57, v30, v0, v2, v4, v6
+    vsetvli         zero, t6, e16, m1, ta, ma
+    DCT_STORE_4L \dst, 32, 1, 3, 5, 7, \shift, v0, v2, v4, v6, v0, v2, v4, v6
+    vsetvli         zero, t6, e32, m2, ta, ma
 
     // dst 9 11 13 15
-    DCT32_MUL_1V4IMM vw, 57, 43, 25, 9, v16, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, -80, -90, -70, -25, v17, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, -25, 57, 90, 43, v18, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 90, 25, -80, -57, v19, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, -9, -87, 43, 70, v28, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, -87, 70, 9, -80, v29, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 43, 9, -57, 87, v30, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 70, -80, 87, -90, v31, v20, v22, v24, v26
-    DCT_STORE_4L \dst, 32, 9, 11, 13, 15, \shift, v16, v18, v28, v30, v20, v22, v24, v26
+    DCT32_MUL_1V4IMM v, 57, 43, 25, 9, v16, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, -80, -90, -70, -25, v18, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, -25, 57, 90, 43, v20, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 90, 25, -80, -57, v22, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, -9, -87, 43, 70, v24, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, -87, 70, 9, -80, v26, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 43, 9, -57, 87, v28, v0, v2, v4, v6
+    DCT32_MULADD_1V4IMM v, 70, -80, 87, -90, v30, v0, v2, v4, v6
+    vsetvli         zero, t6, e16, m1, ta, ma
+    DCT_STORE_4L \dst, 32, 9, 11, 13, 15, \shift, v0, v2, v4, v6, v0, v2, v4, v6
 
     // E  0~7
-    DCT32_ADD   vw, v16, v18, v20, v22, v0, v15, v1, v14, v2, v13, v3, v12
-    DCT32_ADD   vw, v24, v26, v28, v30, v4, v11, v5, v10, v6, v9, v7, v8
+    DCT32_WSUB2ADD v16, v18, v20, v22, v15, v14, v13, v12
+    DCT32_WSUB2ADD v24, v26, v28, v30, v11, v10, v9, v8
 
     // EE/EO 0~3
     vsetvli         zero, t6, e32, m2, ta, ma
@@ -1138,14 +1144,14 @@ endfunc
     DCT32_LOAD16_LINE \src, \strided, 4, 5, 6, 7, v4, v5, v6, v7
 
     // O 0~3
-    DCT32_SUB  v16, v17, v18, v19, v0, v7, v1, v6, v2, v5, v3, v4
+    DCT32_WSUB v8, v10, v12, v14, v0, v7, v1, v6, v2, v5, v3, v4
+    vsetivli        zero, 8, e32, m2, ta, ma
 
     // dst 1 3 5 7
-    DCT32_MUL_1V4IMM vw, 89, 75, 50, 18, v16, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 75, -18, -89, -50, v17, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 50, -89, 18, 75, v18, v20, v22, v24, v26
-    DCT32_MULADD_1V4IMM vw, 18, -50, 75, -89, v19, v20, v22, v24, v26
-    vsetivli        zero, 8, e32, m2, ta, ma
+    DCT32_MUL_1V4IMM v, 89, 75, 50, 18, v8, v20, v22, v24, v26
+    DCT32_MULADD_1V4IMM v, 75, -18, -89, -50, v10, v20, v22, v24, v26
+    DCT32_MULADD_1V4IMM v, 50, -89, 18, 75, v12, v20, v22, v24, v26
+    DCT32_MULADD_1V4IMM v, 18, -50, 75, -89, v14, v20, v22, v24, v26
     vadd.vv         v20, v20, v30
     vadd.vv         v22, v22, v30
     vadd.vv         v24, v24, v30
