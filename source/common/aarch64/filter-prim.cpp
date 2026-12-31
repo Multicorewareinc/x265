@@ -2668,27 +2668,13 @@ void inline filter8_u16x8(const uint16x8_t *s, uint16x8_t &d, uint16x8_t filter,
         uint16x8_t sum25 = vaddq_u16(s[2], s[5]);
         uint16x8_t sum34 = vaddq_u16(s[3], s[4]);
 
-        uint16x8_t sum0167 = vshlq_n_u16(sum16, 2);
-        sum0167 = vsubq_u16(sum0167, sum07);
-
-        uint32x4_t sum2345_lo = vmull_laneq_u16(vget_low_u16(sum34),
-                                                filter, 3);
-        sum2345_lo = vmlsl_laneq_u16(sum2345_lo, vget_low_u16(sum25),
-                                     filter, 2);
-
-        uint32x4_t sum2345_hi = vmull_laneq_u16(vget_high_u16(sum34),
-                                                filter, 3);
-        sum2345_hi = vmlsl_laneq_u16(sum2345_hi, vget_high_u16(sum25),
-                                     filter, 2);
-
-        int32x4_t sum_lo = vaddw_s16(vreinterpretq_s32_u32(sum2345_lo),
-                                     vget_low_s16(vreinterpretq_s16_u16(sum0167)));
-        int32x4_t sum_hi = vaddw_s16(vreinterpretq_s32_u32(sum2345_hi),
-                                     vget_high_s16(vreinterpretq_s16_u16(sum0167)));
-
-        uint16x4_t d_lo = vqrshrun_n_s32(sum_lo, IF_FILTER_PREC);
-        uint16x4_t d_hi = vqrshrun_n_s32(sum_hi, IF_FILTER_PREC);
-        d = vminq_u16(vcombine_u16(d_lo, d_hi), maxVal);
+        // Split 40*C into 32*C + 8*C. For 10-bit inputs |R| <= 24*1023.
+        uint16x8_t corr = vsubq_u16(vshlq_n_u16(sum16, 2), sum07);
+        corr = vmlsq_laneq_u16(corr, sum25, filter, 2);
+        int16x8_t r = vreinterpretq_s16_u16(vaddq_u16(corr, vshlq_n_u16(sum34, 3)));
+        // floor((32*C + R + 32)/64) = rounded half-add(C, floor(R/32)).
+        int16x8_t out = vrhaddq_s16(vreinterpretq_s16_u16(sum34), vshrq_n_s16(r, 5));
+        d = vminq_u16(vreinterpretq_u16_s16(vmaxq_s16(out, vdupq_n_s16(0))), maxVal);
     }
     else
     {
@@ -3263,27 +3249,13 @@ void inline filter8_ps_u16x8(const uint16x8_t *s, int16x8_t &d,
         uint16x8_t sum25 = vaddq_u16(s[2], s[5]);
         uint16x8_t sum34 = vaddq_u16(s[3], s[4]);
 
-        uint16x8_t sum0167 = vshlq_n_u16(sum16, 2);
-        sum0167 = vsubq_u16(sum0167, sum07);
-
-        uint32x4_t sum2345_lo = vmlal_laneq_u16(offset, vget_low_u16(sum34),
-                                                filter, 3);
-        sum2345_lo = vmlsl_laneq_u16(sum2345_lo, vget_low_u16(sum25),
-                                     filter, 2);
-
-        uint32x4_t sum2345_hi = vmlal_laneq_u16(offset, vget_high_u16(sum34),
-                                                filter, 3);
-        sum2345_hi = vmlsl_laneq_u16(sum2345_hi, vget_high_u16(sum25),
-                                     filter, 2);
-
-        int32x4_t sum_lo = vaddw_s16(vreinterpretq_s32_u32(sum2345_lo),
-                                     vget_low_s16(vreinterpretq_s16_u16(sum0167)));
-        int32x4_t sum_hi = vaddw_s16(vreinterpretq_s32_u32(sum2345_hi),
-                                     vget_high_s16(vreinterpretq_s16_u16(sum0167)));
-
-        int16x4_t d_lo = vshrn_n_s32(sum_lo, SHIFT_INTERP_PS);
-        int16x4_t d_hi = vshrn_n_s32(sum_hi, SHIFT_INTERP_PS);
-        d = vcombine_s16(d_lo, d_hi);
+        // Split 40*C into 32*C + 8*C. For 10-bit inputs |R| <= 24*1023.
+        uint16x8_t corr = vsubq_u16(vshlq_n_u16(sum16, 2), sum07);
+        corr = vmlsq_laneq_u16(corr, sum25, filter, 2);
+        int16x8_t r = vreinterpretq_s16_u16(vaddq_u16(corr, vshlq_n_u16(sum34, 3)));
+        // The internal 10-bit path uses (32*C + R - 32768) >> 2.
+        int16x8_t base = vsubq_s16(vreinterpretq_s16_u16(sum34), vdupq_n_s16(1024));
+        d = vsraq_n_s16(vshlq_n_s16(base, 3), r, 2);
     }
     else
     {
