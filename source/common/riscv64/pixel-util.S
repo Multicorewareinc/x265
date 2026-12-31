@@ -2137,9 +2137,9 @@ function PFX(weight_sp_v)
 #if HIGH_BIT_DEPTH
     slli            a3, a3, 1
 #endif
-    vsetvli         zero, a3, e16, m1, ta, ma
+    vsetvli         t2, zero, e16, m1, ta, ma
     vmv.v.x         v1, a6
-    vsetvli         zero, a3, e32, m2, ta, ma
+    vsetvli         t2, zero, e32, m2, ta, ma
     vmv.v.i         v12, 0
     vmv.v.x         v16, t6
     vmv.v.x         v20, a7
