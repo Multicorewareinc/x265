@@ -162,33 +162,71 @@ function PFX(count_nonzero_8_neon)
     ret
 endfunc
 
+.macro COUNT_NZ_32H
+    ld1             {v0.8h, v1.8h, v2.8h, v3.8h}, [x0], #64
+    cmeq            v20.8h, v0.8h, #0
+    cmeq            v21.8h, v1.8h, #0
+    cmeq            v22.8h, v2.8h, #0
+    cmeq            v23.8h, v3.8h, #0
+    sub             v16.8h, v16.8h, v20.8h
+    sub             v16.8h, v16.8h, v21.8h
+    sub             v17.8h, v17.8h, v22.8h
+    sub             v17.8h, v17.8h, v23.8h
+.endm
+
+.macro COUNT_NZ_32H_FIRST2
+    ld1             {v0.8h, v1.8h, v2.8h, v3.8h}, [x0], #64
+    cmeq            v20.8h, v0.8h, #0
+    cmeq            v21.8h, v1.8h, #0
+    cmeq            v22.8h, v2.8h, #0
+    cmeq            v23.8h, v3.8h, #0
+    movi            v24.2d, #0
+    sub             v16.8h, v24.8h, v20.8h
+    sub             v16.8h, v16.8h, v21.8h
+    sub             v17.8h, v24.8h, v22.8h
+    sub             v17.8h, v17.8h, v23.8h
+.endm
+
 function PFX(count_nonzero_16_neon)
-    movi            v16.16b, #1
-    movi            v17.16b, #0
-    trn1            v16.16b, v16.16b, v17.16b
-    movi            v18.16b, #0
-.rept 4
-    COUNT_NONZERO_8
-    add             v18.16b, v18.16b, v0.16b
-.endr
-    uaddlv          s0, v18.8h
-    fmov            w0, s0
+    ld1             {v0.8h, v1.8h, v2.8h, v3.8h}, [x0], #64
+    cmeq            v16.8h, v0.8h, #0
+    cmeq            v17.8h, v1.8h, #0
+    cmeq            v18.8h, v2.8h, #0
+    cmeq            v19.8h, v3.8h, #0
+    mov             w1, #7
+.Loop_count_nz_16:
+    ld1             {v0.8h, v1.8h, v2.8h, v3.8h}, [x0], #64
+    cmeq            v20.8h, v0.8h, #0
+    cmeq            v21.8h, v1.8h, #0
+    cmeq            v22.8h, v2.8h, #0
+    cmeq            v23.8h, v3.8h, #0
+    add             v16.8h, v16.8h, v20.8h
+    add             v17.8h, v17.8h, v21.8h
+    add             v18.8h, v18.8h, v22.8h
+    add             v19.8h, v19.8h, v23.8h
+    subs            w1, w1, #1
+    b.ne            .Loop_count_nz_16
+    add             v16.8h, v16.8h, v17.8h
+    add             v18.8h, v18.8h, v19.8h
+    add             v16.8h, v16.8h, v18.8h
+    addv            h0, v16.8h
+    umov            w0, v0.h[0]
+    add             w0, w0, #256
+    and             w0, w0, #0x1ff
     ret
 endfunc
 
 function PFX(count_nonzero_32_neon)
-    movi            v16.16b, #1
-    movi            v17.16b, #0
-    trn1            v16.16b, v16.16b, v17.16b
-    movi            v18.16b, #0
-    mov             w12, #16
-.Loop_count_nonzero_32:
-    sub             w12, w12, #1
-    COUNT_NONZERO_8
-    add             v18.16b, v18.16b, v0.16b
-    cbnz            w12, .Loop_count_nonzero_32
-
-    uaddlv          s0, v18.8h
-    fmov            w0, s0
+    COUNT_NZ_32H_FIRST2
+    mov             w1, #31
+.Loop_count_nz_32:
+    COUNT_NZ_32H
+    subs            w1, w1, #1
+    b.ne            .Loop_count_nz_32
+    add             v16.8h, v16.8h, v17.8h
+    addv            h0, v16.8h
+    umov            w0, v0.h[0]
+    mov             w1, #1024
+    sub             w0, w1, w0
     ret
 endfunc
