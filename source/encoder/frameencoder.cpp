@@ -124,15 +124,7 @@ void FrameEncoder::destroy()
 
     m_frameFilter.destroy();
 
-    for (int i = 0; i < MCSTF_MAX_REFS; i++)
-    {
-        if (m_mcstfCompensatedPics[i])
-        {
-            m_mcstfCompensatedPics[i]->destroy();
-            delete m_mcstfCompensatedPics[i];
-            m_mcstfCompensatedPics[i] = NULL;
-        }
-    }
+    freeMcstfCompensatedPics();
 
     if (m_param->bEmitHRDSEI || m_param->bEmitFrameFieldInfo)
     {
@@ -239,16 +231,6 @@ bool FrameEncoder::init(Encoder *top, int numRows, int numCols)
     for (int layer = 0; layer < m_param->numLayers; layer++)
         m_retFrameBuffer[layer] = NULL;
 
-    /* one set per frame encoder instead of one per Frame: they are only used while filtering */
-    if (m_param->bEnableTemporalFilter)
-    {
-        for (int i = 0; i < (m_param->mcstfFrameRange << 1); i++)
-        {
-            m_mcstfCompensatedPics[i] = new PicYuv;
-            ok &= m_mcstfCompensatedPics[i]->create(m_param, true);
-        }
-    }
-
 #ifdef ENABLE_MLCTUPRED
     if (m_param->bEnableMLCTUPred)
     {
@@ -322,6 +304,19 @@ bool FrameEncoder::initializeGeoms()
     }
 
     return true;
+}
+
+void FrameEncoder::freeMcstfCompensatedPics()
+{
+    for (int i = 0; i < MCSTF_MAX_REFS; i++)
+    {
+        if (m_mcstfCompensatedPics[i])
+        {
+            m_mcstfCompensatedPics[i]->destroy();
+            delete m_mcstfCompensatedPics[i];
+            m_mcstfCompensatedPics[i] = NULL;
+        }
+    }
 }
 
 bool FrameEncoder::startCompressFrame(Frame *curFrame[MAX_LAYERS], bool needReconOutput)
@@ -758,11 +753,32 @@ void FrameEncoder::compressFrame(int layer)
     }
     if (m_param->bEnableTemporalFilter && m_frame[layer]->m_lowres.bApplyFilter)
     {
-        m_frame[layer]->m_mcstf->m_QP = qp;
-        m_frame[layer]->m_mcstf->bilateralFilter(m_frame[layer], m_frame[layer]->m_mcstfRefList, m_mcstfCompensatedPics, m_pool);
+        /* the motion-compensated pictures exist only for the duration of the filter (one per reference),
+         * so memory scales with the frames being filtered at the same moment, not with the frame encoders */
+        const int numRef = m_frame[layer]->m_mcstf->m_numRef;
+        bool picsOk = true;
+        for (int i = 0; i < numRef && picsOk; i++)
+        {
+            m_mcstfCompensatedPics[i] = new PicYuv;
+            picsOk = m_mcstfCompensatedPics[i]->create(m_param, true);
+        }
+
+        if (picsOk)
+        {
+            m_frame[layer]->m_mcstf->m_QP = qp;
+            m_frame[layer]->m_mcstf->bilateralFilter(m_frame[layer], m_frame[layer]->m_mcstfRefList, m_mcstfCompensatedPics, m_pool);
+        }
+        else
+            x265_log(m_param, X265_LOG_WARNING, "MCSTF: memory allocation failed, POC %d is not filtered\n", m_frame[layer]->m_poc);
+
+        freeMcstfCompensatedPics();
         /* the filter has read its references: release the ones setOrigPicList() kept, also when the filter was skipped */
-        for (int i = 0; i < m_frame[layer]->m_mcstf->m_numRef; i++)
+        for (int i = 0; i < numRef; i++)
             --m_frame[layer]->m_encData->m_slice->m_mcstfRefFrameList[1][i]->m_refPicCnt[1];
+        /* motion info and the TemporalFilter are not needed once the filter has run;
+         * m_mcstffencPic stays until the frame is recycled, neighbours still read it */
+        m_frame[layer]->m_isMcstfFiltered = m_frame[layer]->m_mcstf->m_isFiltered;
+        m_frame[layer]->freeMcstfRefInfo();
     }
 
     if (m_nr)
@@ -1222,14 +1238,10 @@ void FrameEncoder::compressFrame(int layer)
     if (m_param->bDynamicRefine && m_top->m_startPoint <= m_frame[layer]->m_encodeOrder) //Avoid collecting data that will not be used by future frames.
         collectDynDataFrame(layer);
 
-    if (m_param->bEnableTemporalFilter && (m_frame[layer]->m_lowres.bApplyFilter || m_frame[layer]->m_mcstf->m_numRef))
-    {
-        //Reset the MCSTF context in Frame Encoder and Frame
-        for (int i = 0; i < (m_frame[layer]->m_mcstf->m_range << 1); i++)
-            m_frame[layer]->m_mcstf->resetRefPicInfo(&m_frame[layer]->m_mcstfRefList[i]);
-        /* always leave the Frame with no references: a stale count makes the next use of this Frame skip generatemcstf() */
-        m_frame[layer]->m_mcstf->m_numRef = 0;
-    }
+    /* m_mcstf is NULL for unfiltered frames and already freed after the filter for filtered ones;
+     * free anything still left so the next use of this Frame starts with no references */
+    if (m_param->bEnableTemporalFilter && m_frame[layer]->m_mcstf)
+        m_frame[layer]->freeMcstfRefInfo();
 
 
     if (m_param->rc.bStatWrite)

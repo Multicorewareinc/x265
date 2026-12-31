@@ -397,12 +397,14 @@ void OrigPicBuffer::setOrigPicList(Frame* inFrame, int frameCnt)
 {
     Slice* slice = inFrame->m_encData->m_slice;
     uint8_t j = 0;
+    /* every dispatched frame releases its neighbours, filtered or not: use the param, m_mcstf is
+     * allocated only for filtered frames */
+    const int range = inFrame->m_param->mcstfFrameRange;
     /* a filtered frame still has to read its first m_numRef neighbours: FrameEncoder::compressFrame()
      * releases those after the filter. Neighbours that arrived after the filter decision are not read */
     const int numHeld = inFrame->m_lowres.bApplyFilter ? inFrame->m_mcstf->m_numRef : 0;
 
-    for (int iterPOC = (inFrame->m_poc - inFrame->m_mcstf->m_range);
-        iterPOC <= (inFrame->m_poc + inFrame->m_mcstf->m_range); iterPOC++)
+    for (int iterPOC = (inFrame->m_poc - range); iterPOC <= (inFrame->m_poc + range); iterPOC++)
     {
         if (iterPOC != inFrame->m_poc)
         {
@@ -1165,17 +1167,12 @@ void TemporalFilter::destroyRefPicInfo(TemporalFilterRefPicInfo* curFrame)
 {
     if (curFrame)
     {
-        if (curFrame->mvs)
-            X265_FREE(curFrame->mvs);
-        if (curFrame->mvs0)
-            X265_FREE(curFrame->mvs0);
-        if (curFrame->mvs1)
-            X265_FREE(curFrame->mvs1);
-        if (curFrame->mvs2)
-            X265_FREE(curFrame->mvs2);
-        if (curFrame->error)
-            X265_FREE(curFrame->error);
-        if (curFrame->ssd)
-            X265_FREE(curFrame->ssd);
+        /* NULL the pointers: the same entry is allocated again when the Frame is reused */
+        X265_FREE_ZERO(curFrame->mvs);
+        X265_FREE_ZERO(curFrame->mvs0);
+        X265_FREE_ZERO(curFrame->mvs1);
+        X265_FREE_ZERO(curFrame->mvs2);
+        X265_FREE_ZERO(curFrame->error);
+        X265_FREE_ZERO(curFrame->ssd);
     }
 }

@@ -1702,20 +1702,10 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
                     {
                         inFrame[layer]->m_fencPic->m_cuOffsetY = m_sps.cuOffsetY;
                         inFrame[layer]->m_fencPic->m_buOffsetY = m_sps.buOffsetY;
-                        if (m_param->bEnableTemporalFilter)
-                        {
-                            inFrame[layer]->m_mcstffencPic->m_cuOffsetY = m_sps.cuOffsetY;
-                            inFrame[layer]->m_mcstffencPic->m_buOffsetY = m_sps.buOffsetY;
-                        }
                         if (m_param->internalCsp != X265_CSP_I400)
                         {
                             inFrame[layer]->m_fencPic->m_cuOffsetC = m_sps.cuOffsetC;
                             inFrame[layer]->m_fencPic->m_buOffsetC = m_sps.buOffsetC;
-                            if (m_param->bEnableTemporalFilter)
-                            {
-                                inFrame[layer]->m_mcstffencPic->m_cuOffsetC = m_sps.cuOffsetC;
-                                inFrame[layer]->m_mcstffencPic->m_buOffsetC = m_sps.buOffsetC;
-                            }
                         }
                     }
                     else
@@ -1732,20 +1722,10 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
                         {
                             m_sps.cuOffsetY = inFrame[layer]->m_fencPic->m_cuOffsetY;
                             m_sps.buOffsetY = inFrame[layer]->m_fencPic->m_buOffsetY;
-                            if (m_param->bEnableTemporalFilter)
-                            {
-                                inFrame[layer]->m_mcstffencPic->m_cuOffsetY = m_sps.cuOffsetY;
-                                inFrame[layer]->m_mcstffencPic->m_buOffsetY = m_sps.buOffsetY;
-                            }
                             if (m_param->internalCsp != X265_CSP_I400)
                             {
                                 m_sps.cuOffsetC = inFrame[layer]->m_fencPic->m_cuOffsetC;
                                 m_sps.buOffsetC = inFrame[layer]->m_fencPic->m_buOffsetC;
-                                if (m_param->bEnableTemporalFilter)
-                                {
-                                    inFrame[layer]->m_mcstffencPic->m_cuOffsetC = m_sps.cuOffsetC;
-                                    inFrame[layer]->m_mcstffencPic->m_buOffsetC = m_sps.buOffsetC;
-                                }
                             }
                         }
                     }
@@ -2056,8 +2036,8 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
         if (m_param->bEnableTemporalFilter)
         {
             /* MCSTF reference count of every frame, filtered or not: its own output plus each neighbour
-             * within the range that reads it */
-            const int mcstfRange = inFrame[0]->m_mcstf->m_range;
+             * within the range that reads it. m_mcstf exists only for filtered frames, so use the param. */
+            const int mcstfRange = m_param->mcstfFrameRange;
             int refPicCnt = 2 * mcstfRange + 1;
             if (inFrame[0]->m_poc < mcstfRange)
                 refPicCnt -= (uint8_t)(mcstfRange - inFrame[0]->m_poc);
@@ -2070,7 +2050,6 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
             extendPicBorder(orig->m_picOrg[0], orig->m_stride, orig->m_picWidth, orig->m_picHeight, orig->m_lumaMarginX, orig->m_lumaMarginY);
 
             //TODO: Add subsampling here if required
-            inFrame[0]->m_mcstffencPic->copyFromFrame(inFrame[0]->m_fencPic);
             m_lookahead->m_inputLock.acquire();
             m_lookahead->m_origPicBuf->addPicture(inFrame[0]);
             m_lookahead->m_inputLock.release();
@@ -2655,7 +2634,7 @@ int Encoder::encode(const x265_picture* pic_in, x265_picture* pic_out)
 
                     //Resetting the reference picture buffer from mcstfpiclist
                     Frame* iterFrame = frameEnc[0]->m_encData->m_slice->m_mcstfRefFrameList[1][i];
-                    ref->picBuffer = iterFrame->m_mcstffencPic;
+                    ref->picBuffer = (iterFrame->m_mcstffencPic) ? iterFrame->m_mcstffencPic : iterFrame->m_fencPic;
 
                     ref->slicetype = m_lookahead->findSliceType(frameEnc[0]->m_poc + ref->origOffset);
                     Frame* dpbframePtr = m_dpb->m_picList.getPOC(frameEnc[0]->m_poc + ref->origOffset, 0);
@@ -3440,7 +3419,7 @@ void Encoder::finishFrameStats(Frame* curFrame, FrameEncoder *curEncoder, x265_f
         if (m_param->bSelectiveMCSTF && m_param->csvLogLevel >= 2)
         {
             frameStats->frameNoise     = curFrame->m_lowres.noiseScore;
-            frameStats->isMCSTFEnabled = curFrame->m_lowres.bApplyFilter && curFrame->m_mcstf->m_isFiltered ? 1 : 0;
+            frameStats->isMCSTFEnabled = curFrame->m_lowres.bApplyFilter && curFrame->m_isMcstfFiltered ? 1 : 0;
         }
 
         if (m_param->csvLogLevel >= 1)

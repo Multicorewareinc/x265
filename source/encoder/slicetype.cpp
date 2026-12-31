@@ -2021,7 +2021,7 @@ inline int enqueueRefFrame(Frame* iterFrame, Frame* curFrame, bool isPreFiltered
 {
     TemporalFilterRefPicInfo * temp = &curFrame->m_mcstfRefList[curFrame->m_mcstf->m_numRef];
     temp->poc = iterFrame->m_poc;
-    temp->picBuffer = iterFrame->m_mcstffencPic;
+    temp->picBuffer = (iterFrame->m_mcstffencPic) ? iterFrame->m_mcstffencPic : iterFrame->m_fencPic;
     temp->lowres = iterFrame->m_lowres.lowresPlane[0];
     temp->lowerRes = iterFrame->m_lowres.lowerResPlane[0];
     temp->isFilteredFrame = isPreFiltered;
@@ -2476,6 +2476,18 @@ void Lookahead::slicetypeDecide()
                 frameEnc->m_lowres.bApplyFilter = frameEnc->m_lowres.filterThisGOP && (isIFrame || isAnchor || isMidBref);
                 if (frameEnc->m_lowres.bApplyFilter && (isIFrame || isAnchor))
                     m_lastMcstfAnchorPoc = frameEnc->m_poc;
+            }
+
+            /* Allocate MCSTF memory only for frames selected for filtering, once per Frame use.
+             * The copy is taken here, before this frame is filtered in place by its frame encoder.
+             * Use the frame's param: with a zonefile m_param can be a zone's, which has the unpadded picture size. */
+            if (b <= bframes && frameEnc->m_lowres.bApplyFilter && !frameEnc->m_mcstf)
+            {
+                if (!frameEnc->allocMcstf(frameEnc->m_param))
+                {
+                    x265_log(m_param, X265_LOG_WARNING, "MCSTF: memory allocation failed, POC %d is not filtered\n", frameEnc->m_poc);
+                    frameEnc->m_lowres.bApplyFilter = false;
+                }
             }
 
             /* Dispatch only frames of the current mini-GOP: bApplyFilter of any later frame is not decided yet
