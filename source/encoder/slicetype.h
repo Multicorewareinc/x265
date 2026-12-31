@@ -236,6 +236,10 @@ public:
 
     OrigPicBuffer*          m_origPicBuf;
     MotionEstimatorTLD*     m_metld;
+    /* MCSTF source block variances: one buffer, since the lookahead searches one filtered frame at a time
+     * (level 2 of its jobs computes it, level 3 reads it, and each frame finishes all levels before the next) */
+    double*                 m_mcstfBlockVariance;
+    uint32_t                m_mcstfBlockVarStride;
 
     SPS            *m_sps;           /* for maximum picture re-ordering setting */
     uint32_t        m_cpbDelay;      /* latest cpb delay in lookahead (ticks) */

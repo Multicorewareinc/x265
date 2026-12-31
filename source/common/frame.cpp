@@ -68,8 +68,10 @@ Frame::Frame()
     m_isInsideWindow = 0;
 
     // mcstf
-    m_isSubSampled = NULL;
     m_mcstf = NULL;
+    m_isMcstfFiltered = false;
+    m_mcstffencPic = NULL;
+    memset(m_mcstfRefList, 0, sizeof(m_mcstfRefList));
     m_refPicCnt[0] = 0;
     m_refPicCnt[1] = 0;
     m_nextMCSTF = NULL;
@@ -100,21 +102,8 @@ bool Frame::create(x265_param *param, float* quantOffsets)
 {
     m_fencPic = new PicYuv;
     m_param = param;
-
-    if (m_param->bEnableTemporalFilter)
-    {
-        m_mcstf = new TemporalFilter;
-        m_mcstffencPic = new PicYuv;
-        m_mcstf->m_range = param->mcstfFrameRange;
-        m_mcstf->init(param);
-
-        for (int i = 0; i < (m_mcstf->m_range << 1); i++)
-            if (!m_mcstf->createRefPicInfo(&m_mcstfRefList[i]))
-                return false;
-
-        m_mcstffencPic->create(param, !!m_param->bCopyPicToFrame);
-        CHECKED_MALLOC_ZERO(m_isSubSampled, int, 1);
-    }
+    m_mcstf = NULL;
+    m_mcstffencPic = NULL;
 
     CHECKED_MALLOC_ZERO(m_rcData, RcStats, 1);
 
@@ -305,23 +294,7 @@ void Frame::destroy()
     m_MLCTUPred = NULL;
 #endif
 
-    if (m_param->bEnableTemporalFilter)
-    {
-        delete m_mcstf->m_metld;
-        m_mcstf->m_metld = NULL;
-        for (int i = 0; i < (m_mcstf->m_range << 1); i++)
-            m_mcstf->destroyRefPicInfo(&m_mcstfRefList[i]);
-
-        if (m_mcstffencPic)
-        {
-            m_mcstffencPic->destroy();
-            delete m_mcstffencPic;
-            m_mcstffencPic = NULL;
-        }
-
-        delete m_mcstf;
-        X265_FREE(m_isSubSampled);
-    }
+    freeMcstf();
 
     for (int i = 0; i < !!m_param->bEnableSCC + 1; i++)
     {
@@ -414,5 +387,59 @@ void Frame::destroy()
     {
         X265_FREE_ZERO(m_edgeBitPlane);
         m_edgeBitPic = NULL;
+    }
+}
+
+/* Allocate the MCSTF state of a frame selected for filtering: the TemporalFilter with its
+ * per-reference motion info, and the clean copy of the source (m_mcstffencPic) that is
+ * used for references and PSNR/SSIM once m_fencPic is filtered in place. */
+bool Frame::allocMcstf(x265_param* param)
+{
+    freeMcstf();   /* nothing should be left from a previous use of this Frame */
+    m_mcstf = new TemporalFilter;
+    m_mcstf->m_range = param->mcstfFrameRange;
+    m_mcstf->init(param);
+
+    for (int i = 0; i < (m_mcstf->m_range << 1); i++)
+        if (!m_mcstf->createRefPicInfo(&m_mcstfRefList[i]))
+            goto fail;
+
+    m_mcstffencPic = new PicYuv;
+    if (!m_mcstffencPic->create(param, !!param->bCopyPicToFrame))
+        goto fail;
+
+    m_mcstffencPic->m_cuOffsetY = m_fencPic->m_cuOffsetY;
+    m_mcstffencPic->m_buOffsetY = m_fencPic->m_buOffsetY;
+    m_mcstffencPic->m_cuOffsetC = m_fencPic->m_cuOffsetC;
+    m_mcstffencPic->m_buOffsetC = m_fencPic->m_buOffsetC;
+    m_mcstffencPic->copyFromFrame(m_fencPic);
+    return true;
+
+fail:
+    freeMcstf();
+    return false;
+}
+
+/* Free the per-filter state once the bilateral filter has run. m_mcstffencPic is kept:
+ * later frames still read it as their reference until this frame is recycled. */
+void Frame::freeMcstfRefInfo()
+{
+    if (!m_mcstf)
+        return;
+    for (int i = 0; i < (m_mcstf->m_range << 1); i++)
+        m_mcstf->destroyRefPicInfo(&m_mcstfRefList[i]);
+    delete m_mcstf;
+    m_mcstf = NULL;
+}
+
+/* Free all MCSTF memory of the frame: at recycle and at destroy */
+void Frame::freeMcstf()
+{
+    freeMcstfRefInfo();
+    if (m_mcstffencPic)
+    {
+        m_mcstffencPic->destroy();
+        delete m_mcstffencPic;
+        m_mcstffencPic = NULL;
     }
 }

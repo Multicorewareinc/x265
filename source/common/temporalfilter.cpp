@@ -397,8 +397,14 @@ void OrigPicBuffer::setOrigPicList(Frame* inFrame, int frameCnt)
 {
     Slice* slice = inFrame->m_encData->m_slice;
     uint8_t j = 0;
-    for (int iterPOC = (inFrame->m_poc - inFrame->m_mcstf->m_range);
-        iterPOC <= (inFrame->m_poc + inFrame->m_mcstf->m_range); iterPOC++)
+    /* every dispatched frame releases its neighbours, filtered or not: use the param, m_mcstf is
+     * allocated only for filtered frames */
+    const int range = inFrame->m_param->mcstfFrameRange;
+    /* a filtered frame still has to read its first m_numRef neighbours: FrameEncoder::compressFrame()
+     * releases those after the filter. Neighbours that arrived after the filter decision are not read */
+    const int numHeld = inFrame->m_lowres.bApplyFilter ? inFrame->m_mcstf->m_numRef : 0;
+
+    for (int iterPOC = (inFrame->m_poc - range); iterPOC <= (inFrame->m_poc + range); iterPOC++)
     {
         if (iterPOC != inFrame->m_poc)
         {
@@ -412,19 +418,8 @@ void OrigPicBuffer::setOrigPicList(Frame* inFrame, int frameCnt)
             if (iterFrame != NULL)
             {
                 slice->m_mcstfRefFrameList[1][j] = iterFrame;
-                iterFrame->m_refPicCnt[1]--;
-            }
-
-            iterFrame = m_mcstfOrigPicList.getPOCMCSTF(iterPOC);
-            if (iterFrame != NULL)
-            {
-
-                slice->m_mcstfRefFrameList[1][j] = iterFrame;
-
-                iterFrame->m_refPicCnt[1]--;
-                Frame *cFrame = m_mcstfOrigPicList.getPOCMCSTF(inFrame->m_poc);
-                X265_CHECK(cFrame, "Reference frame not found in encoded OPB");
-                cFrame->m_refPicCnt[1]--;
+                if (j >= numHeld)
+                    --iterFrame->m_refPicCnt[1];
             }
             j++;
         }
@@ -443,21 +438,6 @@ void OrigPicBuffer::recycleOrigPicList()
         {
             m_mcstfPicList.removeMCSTF(*curFrame);
             iterFrame = m_mcstfPicList.first();
-        }
-    }
-
-    iterFrame = m_mcstfOrigPicList.first();
-
-    while (iterFrame)
-    {
-        Frame *curFrame = iterFrame;
-        iterFrame = iterFrame->m_nextMCSTF;
-        if (!curFrame->m_refPicCnt[1])
-        {
-            m_mcstfOrigPicList.removeMCSTF(*curFrame);
-            *curFrame->m_isSubSampled = false;
-            m_mcstfOrigPicFreeList.pushFrontMCSTF(*curFrame);
-            iterFrame = m_mcstfOrigPicList.first();
         }
     }
 }
@@ -483,18 +463,12 @@ TemporalFilter::TemporalFilter()
     m_overallStrength = 0.95;
     m_notFoundSsd = 0;
     memset(m_refUntracked, 0, sizeof(m_refUntracked));
-    m_metld = NULL;
-    m_blockVariance = NULL;
-    m_blockVarStride = 0;
     m_blockGridStride = 0;
     m_blockGridRows = 0;
 }
 
 TemporalFilter::~TemporalFilter()
 {
-    if (m_metld)
-        delete m_metld;
-    X265_FREE(m_blockVariance);
 }
 
 void TemporalFilter::init(const x265_param* param)
@@ -505,13 +479,6 @@ void TemporalFilter::init(const x265_param* param)
     m_sourceHeight = param->sourceHeight;
     m_internalCsp = param->internalCsp;
     m_numComponents = (m_internalCsp != X265_CSP_I400) ? MAX_NUM_COMPONENT : 1;
-
-    m_metld = new MotionEstimatorTLD;
-
-    /* one entry per motionEstimationLumaDoubleRes block (half the ME block size) */
-    const int varBlockSize = m_metld->m_blockSize / 2;
-    m_blockVarStride = m_sourceWidth / varBlockSize;
-    m_blockVariance = X265_MALLOC(double, m_blockVarStride * (m_sourceHeight / varBlockSize));
 
     /* mvs, error and ssd are indexed per 8x8 luma block, also by the chroma planes in
      * bilateralFilterCore. The grid is sized for the larger of that and the 4x4 chroma
@@ -651,7 +618,7 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
     const double lumaSigmaSq = (m_QP - m_sigmaZeroPoint) * (m_QP - m_sigmaZeroPoint) * m_sigmaMultiplier;
     const double chromaSigmaSq = 30 * 30;
     PicYuv* orgPic = frame->m_fencPic;
-    const int atReach = m_metld->searchReach() - m_metld->m_motionVectorFactor;
+    const int atReach = MCSTF_SEARCH_REACH - MCSTF_MV_FACTOR;
 
     /* only the rows compensated here are read below, so compensatedPics never leak another frame's pixels */
     for (int i = 0; i < numRefs; i++)
@@ -834,7 +801,7 @@ int TemporalFilter::markUntrackedRefs(Frame *frame, TemporalFilterRefPicInfo *mc
     const int blocksX = frame->m_fencPic->m_picWidth / blkSize;
     const int blocksY = frame->m_fencPic->m_picHeight / blkSize;
     const int numBlocks = blocksX * blocksY;
-    const int atReach = m_metld->searchReach() - m_metld->m_motionVectorFactor; /* within one pel of it */
+    const int atReach = MCSTF_SEARCH_REACH - MCSTF_MV_FACTOR; /* within one pel of it */
     double reachPct[MCSTF_MAX_REFS];
     int medianSsd[MCSTF_MAX_REFS];
     std::vector<int> ssd(numBlocks);
@@ -1187,17 +1154,12 @@ void TemporalFilter::destroyRefPicInfo(TemporalFilterRefPicInfo* curFrame)
 {
     if (curFrame)
     {
-        if (curFrame->mvs)
-            X265_FREE(curFrame->mvs);
-        if (curFrame->mvs0)
-            X265_FREE(curFrame->mvs0);
-        if (curFrame->mvs1)
-            X265_FREE(curFrame->mvs1);
-        if (curFrame->mvs2)
-            X265_FREE(curFrame->mvs2);
-        if (curFrame->error)
-            X265_FREE(curFrame->error);
-        if (curFrame->ssd)
-            X265_FREE(curFrame->ssd);
+        /* NULL the pointers: the same entry is allocated again when the Frame is reused */
+        X265_FREE_ZERO(curFrame->mvs);
+        X265_FREE_ZERO(curFrame->mvs0);
+        X265_FREE_ZERO(curFrame->mvs1);
+        X265_FREE_ZERO(curFrame->mvs2);
+        X265_FREE_ZERO(curFrame->error);
+        X265_FREE_ZERO(curFrame->ssd);
     }
 }

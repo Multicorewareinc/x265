@@ -190,6 +190,7 @@ public:
     virtual bool init(Encoder *top, int numRows, int numCols);
 
     void destroy();
+    void freeMcstfCompensatedPics();
 
     /* triggers encode of a new frame by the worker thread */
     bool startCompressFrame(Frame *curFrame[MAX_LAYERS], bool needReconOutput);
@@ -261,7 +262,7 @@ public:
     Frame**                  m_retFrameBuffer;
     NoiseReduction*          m_nr;
     ThreadLocalData*         m_tld; /* for --no-wpp */
-    PicYuv*                  m_mcstfCompensatedPics[MCSTF_MAX_REFS]; /* MCSTF motion-compensated references of the frame being filtered */
+    PicYuv*                  m_mcstfCompensatedPics[MCSTF_MAX_REFS]; /* MCSTF motion-compensated references: allocated only while a frame is being filtered */
     Bitstream*               m_outStreams;
     Bitstream*               m_backupStreams;
     uint32_t*                m_substreamSizes;

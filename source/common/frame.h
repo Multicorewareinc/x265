@@ -143,10 +143,10 @@ public:
 
     /*MCSTF*/
     TemporalFilter*        m_mcstf;
-    int                    m_refPicCnt[2];
+    bool                   m_isMcstfFiltered;    // copy of m_mcstf->m_isFiltered, valid after m_mcstf is freed (read by the CSV log)
+    AtomicInt32            m_refPicCnt[2];        // [1]: MCSTF users left (neighbours + own output), lowered by several threads
     Frame*                 m_nextMCSTF;           // PicList doubly linked list pointers
     Frame*                 m_prevMCSTF;
-    int*                   m_isSubSampled;
     TemporalFilterRefPicInfo m_mcstfRefList[MAX_MCSTF_TEMPORAL_WINDOW_LENGTH];
     PicYuv*                m_mcstffencPic;
 
@@ -203,6 +203,11 @@ public:
     bool allocEncodeData(x265_param *param, const SPS& sps);
     void reinit(const SPS& sps);
     void destroy();
+
+    /* MCSTF memory is allocated only for frames selected for filtering */
+    bool allocMcstf(x265_param* param);
+    void freeMcstfRefInfo();
+    void freeMcstf();
 };
 }
 
