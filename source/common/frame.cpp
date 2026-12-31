@@ -68,7 +68,6 @@ Frame::Frame()
     m_isInsideWindow = 0;
 
     // mcstf
-    m_isSubSampled = NULL;
     m_mcstf = NULL;
     m_isMcstfFiltered = false;
     m_mcstffencPic = NULL;
@@ -105,9 +104,6 @@ bool Frame::create(x265_param *param, float* quantOffsets)
     m_param = param;
     m_mcstf = NULL;
     m_mcstffencPic = NULL;
-
-    if (m_param->bEnableTemporalFilter)
-        CHECKED_MALLOC_ZERO(m_isSubSampled, int, 1);
 
     CHECKED_MALLOC_ZERO(m_rcData, RcStats, 1);
 
@@ -299,7 +295,6 @@ void Frame::destroy()
 #endif
 
     freeMcstf();
-    X265_FREE_ZERO(m_isSubSampled);
 
     for (int i = 0; i < !!m_param->bEnableSCC + 1; i++)
     {

@@ -58,6 +58,21 @@ void frame_lowres_core(const pixel* src0, pixel* dst0,
     }
 }
 
+/* Plane 0 of the MCSTF lower-res pyramid level: same filter as frameInitLowresCoreMCSTF, which also
+ * writes the three half-pel planes that only HME reads */
+static void frame_lowres_plane0_mcstf(const pixel* src0, pixel* dst0,
+    intptr_t src_stride, intptr_t dst_stride, int width, int height)
+{
+    for (int y = 0; y < height; y++)
+    {
+        const pixel* src1 = src0 + src_stride;
+        for (int x = 0; x < width; x++)
+            dst0[x] = (src0[2 * x] + src1[2 * x] + src0[2 * x + 1] + src1[2 * x + 1] + 2) >> 2;
+        src0 += src_stride * 2;
+        dst0 += dst_stride;
+    }
+}
+
 bool PicQPAdaptationLayer::create(uint32_t width, uint32_t height, uint32_t partWidth, uint32_t partHeight, uint32_t numAQPartInWidthExt, uint32_t numAQPartInHeightExt)
 {
     aqPartWidth = partWidth;
@@ -170,11 +185,8 @@ bool Lowres::create(x265_param* param, PicYuv *origPic, uint32_t qgSize)
     lowresPlane[2] = buffer[2] + padoffset;
     lowresPlane[3] = buffer[3] + padoffset;
 
-    if (bEnableHME || param->bEnableTemporalFilter)
+    if (bEnableHME)
     {
-        intptr_t lumaStrideHalf = lumaStride / 2;
-        if (lumaStrideHalf & 31)
-            lumaStrideHalf += 32 - (lumaStrideHalf & 31);
         size_t planesizeHalf = planesize / 2;
         size_t padoffsetHalf = padoffset / 2;
         /* allocate lower-res buffers */
@@ -188,6 +200,21 @@ bool Lowres::create(x265_param* param, PicYuv *origPic, uint32_t qgSize)
         lowerResPlane[1] = lowerResBuffer[1] + padoffsetHalf;
         lowerResPlane[2] = lowerResBuffer[2] + padoffsetHalf;
         lowerResPlane[3] = lowerResBuffer[3] + padoffsetHalf;
+    }
+    else if (param->bEnableTemporalFilter)
+    {
+        /* MCSTF only: its level-0 search reads plane 0 and nothing else, so allocate that one plane, sized
+         * exactly for half width, half height and the halved margins that extendPicBorder fills */
+        const intptr_t strideHalf = lumaStride / 2;
+        const int marginXHalf = origPic->m_lumaMarginX / 2;
+        const int marginYHalf = origPic->m_lumaMarginY / 2;
+        size_t planesizeLowerRes = strideHalf * (lines / 2 + 2 * marginYHalf);
+        size_t padoffsetLowerRes = strideHalf * marginYHalf + marginXHalf;
+        CHECKED_MALLOC_ZERO(lowerResBuffer[0], pixel, planesizeLowerRes);
+
+        lowerResBuffer[1] = lowerResBuffer[2] = lowerResBuffer[3] = NULL;
+        lowerResPlane[0] = lowerResBuffer[0] + padoffsetLowerRes;
+        lowerResPlane[1] = lowerResPlane[2] = lowerResPlane[3] = NULL;
     }
 
     CHECKED_MALLOC(intraCost, int32_t, cuCount);
@@ -399,7 +426,7 @@ void Lowres::init(PicYuv* origPic, int poc, bool bEnableTemporalFilter)
     extendPicBorder(lowresPlane[2], lumaStride, width, lines, origPic->m_lumaMarginX, origPic->m_lumaMarginY);
     extendPicBorder(lowresPlane[3], lumaStride, width, lines, origPic->m_lumaMarginX, origPic->m_lumaMarginY);
 
-    if (origPic->m_param->bEnableHME || origPic->m_param->bEnableTemporalFilter)
+    if (origPic->m_param->bEnableHME)
     {
         if (bEnableTemporalFilter)
             frameInitLowresCoreMCSTF(lowresPlane[0], lowerResPlane[0], lowerResPlane[1], lowerResPlane[2], lowerResPlane[3], lumaStride, lumaStride / 2, (width / 2), (lines / 2));
@@ -410,6 +437,13 @@ void Lowres::init(PicYuv* origPic, int poc, bool bEnableTemporalFilter)
         extendPicBorder(lowerResPlane[1], lumaStride/2, width/2, lines/2, origPic->m_lumaMarginX/2, origPic->m_lumaMarginY/2);
         extendPicBorder(lowerResPlane[2], lumaStride/2, width/2, lines/2, origPic->m_lumaMarginX/2, origPic->m_lumaMarginY/2);
         extendPicBorder(lowerResPlane[3], lumaStride/2, width/2, lines/2, origPic->m_lumaMarginX/2, origPic->m_lumaMarginY/2);
+        fpelLowerResPlane[0] = lowerResPlane[0];
+    }
+    else if (origPic->m_param->bEnableTemporalFilter)
+    {
+        /* MCSTF without HME: plane 0 only, as allocated in create() */
+        frame_lowres_plane0_mcstf(lowresPlane[0], lowerResPlane[0], lumaStride, lumaStride / 2, (width / 2), (lines / 2));
+        extendPicBorder(lowerResPlane[0], lumaStride/2, width/2, lines/2, origPic->m_lumaMarginX/2, origPic->m_lumaMarginY/2);
         fpelLowerResPlane[0] = lowerResPlane[0];
     }
 

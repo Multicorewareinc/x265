@@ -1087,6 +1087,8 @@ Lookahead::Lookahead(x265_param *param, ThreadPool* pool, SPS* sps)
     m_fadeStart = -1;
     m_origPicBuf = 0;
     m_metld = NULL;
+    m_mcstfBlockVariance = NULL;
+    m_mcstfBlockVarStride = 0;
 
     m_codedPicCount = 0;
     m_cpbDelay = 0;
@@ -1256,6 +1258,13 @@ bool Lookahead::create()
     {
         m_metld = new MotionEstimatorTLD[numTLD];
         m_origPicBuf = new OrigPicBuffer();
+
+        /* one entry per motionEstimationLumaDoubleRes block (half the ME block size) */
+        const int varBlockSize = MCSTF_ME_BLOCK_SIZE / 2;
+        m_mcstfBlockVarStride = m_param->sourceWidth / varBlockSize;
+        m_mcstfBlockVariance = X265_MALLOC(double, m_mcstfBlockVarStride * (m_param->sourceHeight / varBlockSize));
+        if (!m_mcstfBlockVariance)
+            return false;
     }
 
     return m_tld && m_scratch;
@@ -1301,6 +1310,7 @@ void Lookahead::destroy()
     {
         delete m_origPicBuf;
         delete[] m_metld;
+        X265_FREE(m_mcstfBlockVariance);
     }
 
     X265_FREE(m_accHistDiffRunningAvgCb[0]);
@@ -2025,7 +2035,6 @@ inline int enqueueRefFrame(Frame* iterFrame, Frame* curFrame, bool isPreFiltered
     temp->lowres = iterFrame->m_lowres.lowresPlane[0];
     temp->lowerRes = iterFrame->m_lowres.lowerResPlane[0];
     temp->isFilteredFrame = isPreFiltered;
-    temp->isSubsampled = iterFrame->m_isSubSampled;
     temp->origOffset = i;
     curFrame->m_mcstf->m_numRef++;
 
@@ -4795,11 +4804,11 @@ void CostEstimateGroup::processTasks(int workerThreadID)
                     /* level 3 needs the source block variances of these rows; the first reference's jobs
                      * compute them once for all references (each level finishes before the next starts) */
                     if (!e.p0)
-                        m_metld.computeBlockVariance(curFrame->m_fencPic, curFrame->m_mcstf->m_blockVariance, curFrame->m_mcstf->m_blockVarStride, e.blockRow, rowSize);
+                        m_metld.computeBlockVariance(curFrame->m_fencPic, m_lookahead.m_mcstfBlockVariance, m_lookahead.m_mcstfBlockVarStride, e.blockRow, rowSize);
                 }
                 else if (e.MElevel == 3)
                     m_metld.motionEstimationLumaDoubleRes(ref->mvs, ref->mvsStride, curFrame->m_fencPic, ref->picBuffer, ref->mvs2, ref->mvsStride2, 1, ref->error, ref->ssd, e.blockRow, rowSize,
-                        curFrame->m_mcstf->m_blockVariance, curFrame->m_mcstf->m_blockVarStride);
+                        m_lookahead.m_mcstfBlockVariance, m_lookahead.m_mcstfBlockVarStride);
             }
             else
             {

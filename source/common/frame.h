@@ -147,7 +147,6 @@ public:
     AtomicInt32            m_refPicCnt[2];        // [1]: MCSTF users left (neighbours + own output), lowered by several threads
     Frame*                 m_nextMCSTF;           // PicList doubly linked list pointers
     Frame*                 m_prevMCSTF;
-    int*                   m_isSubSampled;
     TemporalFilterRefPicInfo m_mcstfRefList[MAX_MCSTF_TEMPORAL_WINDOW_LENGTH];
     PicYuv*                m_mcstffencPic;
 

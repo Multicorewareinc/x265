@@ -463,18 +463,12 @@ TemporalFilter::TemporalFilter()
     m_overallStrength = 0.95;
     m_notFoundSsd = 0;
     memset(m_refUntracked, 0, sizeof(m_refUntracked));
-    m_metld = NULL;
-    m_blockVariance = NULL;
-    m_blockVarStride = 0;
     m_blockGridStride = 0;
     m_blockGridRows = 0;
 }
 
 TemporalFilter::~TemporalFilter()
 {
-    if (m_metld)
-        delete m_metld;
-    X265_FREE(m_blockVariance);
 }
 
 void TemporalFilter::init(const x265_param* param)
@@ -485,13 +479,6 @@ void TemporalFilter::init(const x265_param* param)
     m_sourceHeight = param->sourceHeight;
     m_internalCsp = param->internalCsp;
     m_numComponents = (m_internalCsp != X265_CSP_I400) ? MAX_NUM_COMPONENT : 1;
-
-    m_metld = new MotionEstimatorTLD;
-
-    /* one entry per motionEstimationLumaDoubleRes block (half the ME block size) */
-    const int varBlockSize = m_metld->m_blockSize / 2;
-    m_blockVarStride = m_sourceWidth / varBlockSize;
-    m_blockVariance = X265_MALLOC(double, m_blockVarStride * (m_sourceHeight / varBlockSize));
 
     /* mvs, error and ssd are indexed per 8x8 luma block, also by the chroma planes in
      * bilateralFilterCore. The grid is sized for the larger of that and the 4x4 chroma
@@ -631,7 +618,7 @@ void TemporalFilter::bilateralFilterCore(Frame* frame, TemporalFilterRefPicInfo*
     const double lumaSigmaSq = (m_QP - m_sigmaZeroPoint) * (m_QP - m_sigmaZeroPoint) * m_sigmaMultiplier;
     const double chromaSigmaSq = 30 * 30;
     PicYuv* orgPic = frame->m_fencPic;
-    const int atReach = m_metld->searchReach() - m_metld->m_motionVectorFactor;
+    const int atReach = MCSTF_SEARCH_REACH - MCSTF_MV_FACTOR;
 
     /* only the rows compensated here are read below, so compensatedPics never leak another frame's pixels */
     for (int i = 0; i < numRefs; i++)
@@ -814,7 +801,7 @@ int TemporalFilter::markUntrackedRefs(Frame *frame, TemporalFilterRefPicInfo *mc
     const int blocksX = frame->m_fencPic->m_picWidth / blkSize;
     const int blocksY = frame->m_fencPic->m_picHeight / blkSize;
     const int numBlocks = blocksX * blocksY;
-    const int atReach = m_metld->searchReach() - m_metld->m_motionVectorFactor; /* within one pel of it */
+    const int atReach = MCSTF_SEARCH_REACH - MCSTF_MV_FACTOR; /* within one pel of it */
     double reachPct[MCSTF_MAX_REFS];
     int medianSsd[MCSTF_MAX_REFS];
     std::vector<int> ssd(numBlocks);

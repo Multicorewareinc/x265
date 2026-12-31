@@ -62,6 +62,15 @@ const double s_refStrengths[3][4] =
 };
 #define MCSTF_MAX_REFS 16
 #define MCSTF_FRAC_MAX_RANGE 3 /* max +/- 1/16-pel window of motionSearchLumaFrac */
+/* fixed geometry of the MCSTF motion search; MotionEstimatorTLD and TemporalFilter both need it, so it
+ * lives here instead of in a per-frame MotionEstimatorTLD instance */
+#define MCSTF_MV_FACTOR      16
+#define MCSTF_SEARCH_RANGE   3
+#define MCSTF_ME_BLOCK_SIZE  16
+/* Largest MV component, in 1/16 pel at full resolution, the hierarchical search can reach:
+ * MCSTF_SEARCH_RANGE at 1/4 resolution (x4), refined by MCSTF_SEARCH_RANGE at 1/2 (x2) and at full
+ * resolution, then by the fractional refinement (21 3/16 pel). */
+#define MCSTF_SEARCH_REACH   (7 * MCSTF_SEARCH_RANGE * MCSTF_MV_FACTOR + MCSTF_FRAC_MAX_RANGE)
 
 namespace X265_NS {
 
@@ -129,9 +138,9 @@ namespace X265_NS {
             me.init(X265_CSP_I400);
             me.setQP(X265_LOOKAHEAD_QP);
             predPUYuv.create(FENC_STRIDE, X265_CSP_I400);
-            m_motionVectorFactor = 16;
-            m_searchRange = 3;
-            m_blockSize = 16;
+            m_motionVectorFactor = MCSTF_MV_FACTOR;
+            m_searchRange = MCSTF_SEARCH_RANGE;
+            m_blockSize = MCSTF_ME_BLOCK_SIZE;
         }
 
         Yuv  predPUYuv;
@@ -140,9 +149,6 @@ namespace X265_NS {
         int m_searchRange;
         int m_blockSize;
 
-        /* Largest MV component, in 1/16 pel at full resolution, the hierarchical search can reach:
-        * m_searchRange at 1/4 resolution (x4), refined by m_searchRange at 1/2 (x2) and at full
-        * resolution, then by the fractional refinement (21 3/16 pel). */
         int searchReach()const{return 7 * m_searchRange * m_motionVectorFactor + MCSTF_FRAC_MAX_RANGE;}
 
         void init(const x265_param* param);
@@ -193,8 +199,6 @@ namespace X265_NS {
         int16_t    origOffset;
         bool       isFilteredFrame;
 
-        int*       isSubsampled;
-
         int        slicetype;
     };
 
@@ -228,11 +232,7 @@ namespace X265_NS {
         int m_numComponents;
         uint8_t m_sliceTypeConfig;
 
-        MotionEstimatorTLD* m_metld;
         double m_overallStrength;
-
-        double*  m_blockVariance;   /* source block variances shared by the per-reference ME jobs */
-        uint32_t m_blockVarStride;
 
         /* A reference block is treated as "content not found" when its luma SSD exceeds this AND
          * its per-block motion is unreliable (cross-reference MV spread above

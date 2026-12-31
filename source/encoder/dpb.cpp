@@ -82,10 +82,7 @@ void DPB::recycleUnreferenced()
         {
             /* free the MCSTF state and clean copy: a reused Frame must not carry the previous picture */
             if (curFrame->m_param->bEnableTemporalFilter)
-            {
-                *curFrame->m_isSubSampled = false;
                 curFrame->freeMcstf();
-            }
 
             // Reset column counter
             X265_CHECK(curFrame->m_reconRowFlag != NULL, "curFrame->m_reconRowFlag check failure");
