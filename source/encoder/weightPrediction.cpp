@@ -262,6 +262,10 @@ void weightAnalyse(Slice& slice, Frame& frame, x265_param& param)
         WeightParam *weights = wp[list][0];
         Frame *refFrame = slice.m_refFrameList[list][0];
         Lowres& refLowres = refFrame->m_lowres;
+        /* With MCSTF the reference's frame encoder filters its m_fencPic in place and may still
+         * be doing so: read its unfiltered copy, like the lowres planes and this frame's own
+         * m_fencPic (filtered only after this analysis) */
+        PicYuv *refPic = param.bEnableTemporalFilter ? refFrame->m_mcstffencPic : refFrame->m_fencPic;
         int diffPoc = abs(curPoc - refFrame->m_poc);
 
         /* prepare estimates */
@@ -354,7 +358,7 @@ void weightAnalyse(Slice& slice, Frame& frame, x265_param& param)
             case 1:
                 orig = fencPic->m_picOrg[1];
                 stride = fencPic->m_strideC;
-                fref = refFrame->m_fencPic->m_picOrg[1];
+                fref = refPic->m_picOrg[1];
 
                 /* Clamp the chroma dimensions to the nearest multiple of
                  * 8x8 blocks (or 16x16 for 4:4:4) since mcChroma uses lowres
@@ -374,7 +378,7 @@ void weightAnalyse(Slice& slice, Frame& frame, x265_param& param)
             case 2:
                 orig = fencPic->m_picOrg[2];
                 stride = fencPic->m_strideC;
-                fref = refFrame->m_fencPic->m_picOrg[2];
+                fref = refPic->m_picOrg[2];
                 width =  ((fencPic->m_picWidth  >> 4) << 4) >> cache.hshift;
                 height = ((fencPic->m_picHeight >> 4) << 4) >> cache.vshift;
                 if (mvs)
