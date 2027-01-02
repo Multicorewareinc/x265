@@ -43,6 +43,12 @@
 #define ASM_PREF
 #define DEFAULT_ALIGN    5
 
+// Mark the stack as non-executable
+#ifdef __ELF__
+        .pushsection .note.GNU-stack, "", %progbits
+        .popsection
+#endif
+
 .macro function name, align=DEFAULT_ALIGN
 .macro endfunc
     jirl    $r0, $r1, 0x0

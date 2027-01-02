@@ -25,6 +25,12 @@
 #ifndef ASM_S_  // #include guards
 #define ASM_S_
 
+// Mark the stack as non-executable
+#ifdef __ELF__
+        .pushsection .note.GNU-stack, "", %progbits
+        .popsection
+#endif
+
 .arch           armv8-a
 
 #define PFX3(prefix, name) prefix ## _ ## name

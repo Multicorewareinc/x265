@@ -27,6 +27,12 @@
 
 .syntax unified
 
+// Mark the stack as non-executable
+#ifdef __ELF__
+        .pushsection .note.GNU-stack, "", %progbits
+        .popsection
+#endif
+
 #if   HAVE_NEON
         .arch           armv7-a
 #elif HAVE_ARMV6T2
