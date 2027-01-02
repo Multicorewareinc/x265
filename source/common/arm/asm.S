@@ -85,7 +85,14 @@ FUNC    .func   \name
 .endm
 
 .macro movrel rd, val
-#if HAVE_ARMV6T2 && !defined(PIC)
+#if defined(PIC)
+        ldr             \rd, 1f
+        b               2f
+1:
+        .word           \val - (2f + 8)
+2:
+        add             \rd, \rd, pc
+#elif HAVE_ARMV6T2
         movw            \rd, #:lower16:\val
         movt            \rd, #:upper16:\val
 #else
