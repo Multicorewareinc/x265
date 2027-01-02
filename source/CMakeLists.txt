@@ -221,10 +221,11 @@ if(UNIX)
     endif()
 endif(UNIX)
 
-if((X64 AND NOT WIN32) OR ARM64 OR PPC64 OR RISCV64 OR LOONGARCH64)
-    option(ENABLE_PIC "Enable Position Independent Code" ON)
-else()
+# Only 32-bit x86 and x86 Windows do not use PIC by default
+if(X86 AND (WIN32 OR NOT X64))
     option(ENABLE_PIC "Enable Position Independent Code" OFF)
+else()
+    option(ENABLE_PIC "Enable Position Independent Code" ON)
 endif()
 
 # Compiler detection
