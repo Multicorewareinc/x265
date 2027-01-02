@@ -84,6 +84,10 @@ if(CMAKE_CROSSCOMPILING AND DEFINED CMAKE_SYSTEM_NAME)
     # an explicit CMAKE_SYSTEM_NAME would wrongly put the nested builds into
     # cross-compiling mode
     list(APPEND _multilib_common_args "-DCMAKE_SYSTEM_NAME=${CMAKE_SYSTEM_NAME}")
+    # CMake leaves the processor empty when cross-compiling unless it is given;
+    # without it the nested builds do not recognise the target architecture and
+    # silently omit the assembly primitives
+    x265_multilib_append_d(_multilib_common_args CMAKE_SYSTEM_PROCESSOR)
 endif()
 # Inherit this project's build options: the CPU feature switches and code
 # generation options so that all bit depths are compiled with the same
@@ -116,10 +120,12 @@ endforeach()
 # the same settings as the parent
 x265_multilib_append_d(_multilib_common_args CMAKE_C_FLAGS)
 x265_multilib_append_d(_multilib_common_args CMAKE_CXX_FLAGS)
+x265_multilib_append_d(_multilib_common_args CMAKE_ASM_NASM_FLAGS)
 x265_multilib_append_d(_multilib_common_args FSANITIZE)
 foreach(_config IN ITEMS DEBUG RELEASE MINSIZEREL RELWITHDEBINFO)
     x265_multilib_append_d(_multilib_common_args CMAKE_C_FLAGS_${_config})
     x265_multilib_append_d(_multilib_common_args CMAKE_CXX_FLAGS_${_config})
+    x265_multilib_append_d(_multilib_common_args CMAKE_ASM_NASM_FLAGS_${_config})
 endforeach()
 # The MSVC runtime selection must match the parent's (LNK2038 otherwise)
 if(MSVC)
