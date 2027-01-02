@@ -211,8 +211,6 @@ if(UNIX)
     option(NO_ATOMICS "Use a slow mutex to replace atomics" OFF)
     if(NO_ATOMICS)
         add_definitions(-DNO_ATOMICS=1)
-    elseif(ARM OR CROSS_COMPILE_ARM)
-        list(APPEND PLATFORM_LIBS atomic)
     endif(NO_ATOMICS)
     find_library(VMAF vmaf)
     option(ENABLE_LIBVMAF "Enable VMAF" OFF)
@@ -605,6 +603,34 @@ int main() {
         list(APPEND ARM_ARGS -DPIC -fPIC)
     endif()
     add_definitions(${ARM_ARGS})
+    if(UNIX AND NOT NO_ATOMICS)
+        # Some targets need libatomic, mostly for the 64-bit operations
+        set(ATOMIC_TEST "
+#include <stdint.h>
+volatile int32_t v32;
+volatile int64_t v64;
+int main()
+{
+    __atomic_fetch_add(&v32, 1, __ATOMIC_SEQ_CST);
+    __atomic_fetch_or(&v64, 1, __ATOMIC_SEQ_CST);
+    __atomic_exchange_n(&v64, 1, __ATOMIC_SEQ_CST);
+    return (int)__atomic_load_n(&v64, __ATOMIC_SEQ_CST);
+}")
+        set(OLD_CMAKE_REQUIRED_FLAGS ${CMAKE_REQUIRED_FLAGS})
+        string(REPLACE ";" " " ATOMIC_FLAGS "${ARM_ARGS}")
+        string(APPEND CMAKE_REQUIRED_FLAGS " ${ATOMIC_FLAGS}")
+        check_cxx_source_compiles("${ATOMIC_TEST}" HAVE_ATOMICS_WITHOUT_LIB)
+        if(NOT HAVE_ATOMICS_WITHOUT_LIB)
+            set(OLD_CMAKE_REQUIRED_LIBRARIES ${CMAKE_REQUIRED_LIBRARIES})
+            list(APPEND CMAKE_REQUIRED_LIBRARIES atomic)
+            check_cxx_source_compiles("${ATOMIC_TEST}" HAVE_ATOMICS_WITH_LIB)
+            set(CMAKE_REQUIRED_LIBRARIES ${OLD_CMAKE_REQUIRED_LIBRARIES})
+            if(HAVE_ATOMICS_WITH_LIB)
+                list(APPEND PLATFORM_LIBS atomic)
+            endif()
+        endif()
+        set(CMAKE_REQUIRED_FLAGS ${OLD_CMAKE_REQUIRED_FLAGS})
+    endif()
     if(FPROFILE_GENERATE)
         if(INTEL_CXX)
             add_definitions(-prof-gen -prof-dir="${CMAKE_CURRENT_BINARY_DIR}")
