@@ -706,7 +706,7 @@ find_package(Nasm)
 if(ARM OR CROSS_COMPILE_ARM OR ARM64 OR CROSS_COMPILE_ARM64)
     option(ENABLE_ASSEMBLY "Enable use of assembly coded primitives" ON)
     # Force ENABLE_ASSEMBLY to be OFF when all SIMD extensions are disabled.
-    if (NOT ENABLE_NEON)
+    if (ARM64 AND NOT ENABLE_NEON)
         set(ENABLE_ASSEMBLY OFF CACHE BOOL "" FORCE)
     endif()
 elseif((RISCV64 OR CROSS_COMPILE_RISCV64) AND ENABLE_RVV)
